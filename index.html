@@ -207,6 +207,24 @@
             <button type="button" class="glass-btn dark-btn small-btn" id="cf-import-btn">Import / Refresh</button>
             <a href="https://keejinyong.github.io/city-flow-app/" target="_blank" rel="noopener noreferrer" class="glass-btn dark-subtle small-btn">Open City Flow</a>
           </div>
+          <details class="cf-connect-details" id="cf-connect-details">
+            <summary>Connect Google Sheet directly (for Home Screen PWA)</summary>
+            <div class="cf-connect-body">
+              <p class="cf-connect-note">Saved only in this browser's localStorage. Never sent to GitHub or included in share links.</p>
+              <label class="cf-field">
+                <span>Apps Script Web App URL (https://)</span>
+                <input type="url" id="weather-cf-api-url" placeholder="https://script.google.com/macros/s/.../exec">
+              </label>
+              <label class="cf-field">
+                <span>Access Passcode (ACCESS_KEY)</span>
+                <input type="password" id="weather-cf-access-key" autocomplete="off" placeholder="Optional if empty on script">
+              </label>
+              <div class="cf-sync-actions">
+                <button type="button" class="glass-btn dark-btn small-btn" id="weather-cf-save-btn">Save &amp; Sync Sheet</button>
+                <button type="button" class="glass-btn dark-subtle small-btn hidden" id="weather-cf-clear-btn">Disconnect</button>
+              </div>
+            </div>
+          </details>
         </div>
 
         <div class="saved-section">
