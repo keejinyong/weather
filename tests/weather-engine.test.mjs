@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
@@ -473,6 +474,38 @@ test('preserves country metadata, rejects null coords, and syncTripCities drops 
       ['Kyoto', 'manual'],
     ]
   );
+});
+
+test('bundled trip-stops.json contains valid geocoded stops with dates and syncs cleanly', () => {
+  const raw = JSON.parse(readFileSync(new URL('../trip-stops.json', import.meta.url), 'utf8'));
+  assert.equal(raw.v, 1);
+  assert.ok(Array.isArray(raw.tripStops));
+  assert.equal(raw.tripStops.length, 23);
+
+  const extracted = E.extractCitiesFromCityFlowPayload(raw);
+  assert.equal(extracted.length, 23);
+  for (const stop of extracted) {
+    assert.equal(stop.needsGeocode, false, `Missing coords for ${stop.name}`);
+    assert.ok(typeof stop.lat === 'number' && stop.lat >= -90 && stop.lat <= 90);
+    assert.ok(typeof stop.lon === 'number' && stop.lon >= -180 && stop.lon <= 180);
+    assert.ok(stop.tz.length > 0, `Missing tz for ${stop.name}`);
+    assert.ok(stop.dateRange.length > 0, `Missing dateRange for ${stop.name}`);
+  }
+
+  const synced = E.syncTripCities(
+    [
+      { id: 'starter-sg', name: 'Singapore', lat: 1.3521, lon: 103.8198, source: 'starter' },
+      { id: 'manual-zurich', name: 'Zurich', lat: 47.3769, lon: 8.5417, source: 'manual' },
+    ],
+    extracted
+  );
+  assert.equal(synced.length, 24);
+  assert.equal(synced[0].name, 'New York');
+  assert.equal(synced[0].dateRange, '7-9 Dec');
+  assert.equal(synced[22].name, 'Stellenbosch');
+  assert.equal(synced[22].dateRange, '6-10 Mar');
+  assert.equal(synced[23].name, 'Zurich');
+  assert.equal(synced[23].source, 'manual');
 });
 
 
