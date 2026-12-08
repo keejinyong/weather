@@ -90,27 +90,20 @@
 
     <div class="weather-workspace" id="weather-workspace">
       <div class="col-primary">
-        <section class="card hero-card" id="hero-card" aria-label="Current weather">
-          <div class="hero-head">
-            <div class="hero-place">
-              <h2 class="hero-city" id="hero-city">Loading...</h2>
-              <p class="hero-sub" id="hero-sub"></p>
-              <p class="hero-clock" id="hero-clock"></p>
-            </div>
+        <section class="hero-card" id="hero-card" aria-label="Current weather">
+          <div class="hero-top-row">
+            <p class="hero-clock" id="hero-clock"></p>
             <span class="source-pill" id="hero-source-pill">Consensus</span>
           </div>
-
-          <div class="hero-main">
-            <div class="hero-temp-wrap">
-              <div class="hero-temp" id="hero-temp">--°</div>
-              <div class="hero-cond-stack">
-                <div class="hero-condition" id="hero-condition">Fetching live models...</div>
-                <div class="hero-station-note hidden" id="hero-station-note"></div>
-                <div class="hero-meta" id="hero-meta"></div>
-              </div>
-            </div>
-            <div class="hero-icon" id="hero-icon" aria-hidden="true"></div>
+          <h2 class="hero-city" id="hero-city">Loading...</h2>
+          <p class="hero-sub" id="hero-sub"></p>
+          <div class="hero-temp" id="hero-temp">--°</div>
+          <div class="hero-condition-row">
+            <span class="hero-icon" id="hero-icon" aria-hidden="true"></span>
+            <span class="hero-condition" id="hero-condition">Fetching live models...</span>
           </div>
+          <div class="hero-meta" id="hero-meta"></div>
+          <div class="hero-station-note hidden" id="hero-station-note"></div>
         </section>
 
         <section class="card date-strip-card" aria-label="Forecast date selector">
@@ -118,7 +111,7 @@
             <span class="card-title">10-Day Forecast</span>
             <button type="button" class="glass-btn small-btn hidden" id="back-today-btn">Back to Today</button>
           </div>
-          <div class="date-pills" id="date-pills" role="tablist" aria-label="Dates"></div>
+          <div class="day-list" id="date-pills" role="tablist" aria-label="Dates"></div>
         </section>
 
         <section class="card layers-card hidden" id="layers-card" aria-label="Layers to wear">
@@ -145,8 +138,10 @@
             <h3 class="card-title">Hourly</h3>
             <span class="card-meta" id="hourly-date-label">Today</span>
           </div>
-          <div class="hourly-svg-wrap" id="hourly-svg-wrap"></div>
-          <div class="hourly-strip" id="hourly-strip"></div>
+          <div class="hourly-scroll" id="hourly-scroll">
+            <div class="hourly-strip" id="hourly-strip"></div>
+            <div class="hourly-svg-wrap" id="hourly-svg-wrap"></div>
+          </div>
         </section>
       </div>
 

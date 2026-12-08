@@ -834,6 +834,17 @@
     }
   }
 
+  function setHeroTemp(node, text) {
+    clearNode(node);
+    const m = /^(-?\d+)(\.\d+)?°$/.exec(String(text || ''));
+    if (!m) {
+      node.textContent = text || '--°';
+      return;
+    }
+    node.appendChild(el('span', 'ht-int', m[1]));
+    node.appendChild(el('span', 'ht-dec', `${m[2] || ''}°`));
+  }
+
   function renderHeroAndTheme(city, entry) {
     const cityEl = document.getElementById('hero-city');
     const subEl = document.getElementById('hero-sub');
@@ -866,7 +877,7 @@
     subEl.textContent = subParts.join(' · ') || `${city.lat.toFixed(2)}, ${city.lon.toFixed(2)}`;
 
     const tz = entry?.consensus?.timezone || city.tz || 'UTC';
-    clockEl.textContent = `Local time: ${E.formatLocalClock(tz, Date.now())}`;
+    clockEl.textContent = E.formatLocalClock(tz, Date.now());
 
     if (!entry || !entry.consensus) {
       tempEl.textContent = '--°';
@@ -890,12 +901,12 @@
     document.body.setAttribute('data-theme', hero.condition.theme || 'clear-day');
 
     clearNode(iconEl);
-    iconEl.appendChild(renderWeatherIconSvg(hero.condition.iconKey, 64));
+    iconEl.appendChild(renderWeatherIconSvg(hero.condition.iconKey, 30));
 
     if (hero.sourceMode === 'station') {
       sourcePill.textContent = 'Live Sensor';
       sourcePill.className = 'source-pill station';
-      tempEl.textContent = E.formatTemp(hero.primaryTempC, state.unit, 1);
+      setHeroTemp(tempEl, E.formatTemp(hero.primaryTempC, state.unit, 1));
       condEl.textContent = hero.condition.label;
       if (hero.condition.stationText) {
         stNoteEl.textContent = `Observed: ${hero.condition.stationText}`;
@@ -903,7 +914,7 @@
       } else {
         stNoteEl.classList.add('hidden');
       }
-      metaEl.textContent = `Feels ${E.formatTemp(hero.feelsLikeC, state.unit, 0)} · H ${E.formatTemp(hero.hiTempC, state.unit, 0)} · L ${E.formatTemp(hero.loTempC, state.unit, 0)}`;
+      metaEl.textContent = `H ${E.formatTemp(hero.hiTempC, state.unit, 0)}  L ${E.formatTemp(hero.loTempC, state.unit, 0)}  ·  Feels ${E.formatTemp(hero.feelsLikeC, state.unit, 0)}`;
 
       clearNode(sensorLine);
       sensorLine.classList.remove('hidden');
@@ -920,15 +931,15 @@
     } else if (hero.sourceMode === 'consensus') {
       sourcePill.textContent = 'Live';
       sourcePill.className = 'source-pill';
-      tempEl.textContent = E.formatTemp(hero.primaryTempC, state.unit, 1);
+      setHeroTemp(tempEl, E.formatTemp(hero.primaryTempC, state.unit, 1));
       condEl.textContent = hero.condition.label;
       stNoteEl.classList.add('hidden');
-      metaEl.textContent = `Feels ${E.formatTemp(hero.feelsLikeC, state.unit, 0)} · H ${E.formatTemp(hero.hiTempC, state.unit, 0)} · L ${E.formatTemp(hero.loTempC, state.unit, 0)}`;
+      metaEl.textContent = `H ${E.formatTemp(hero.hiTempC, state.unit, 0)}  L ${E.formatTemp(hero.loTempC, state.unit, 0)}  ·  Feels ${E.formatTemp(hero.feelsLikeC, state.unit, 0)}`;
       sensorLine.classList.add('hidden');
     } else {
       sourcePill.textContent = E.formatDatePillLabel(selectedDate, todayDate);
       sourcePill.className = 'source-pill forecast';
-      tempEl.textContent = E.formatTemp(hero.hiTempC, state.unit, 0);
+      setHeroTemp(tempEl, E.formatTemp(hero.hiTempC, state.unit, 0));
       condEl.textContent = hero.condition.label;
       stNoteEl.classList.add('hidden');
       metaEl.textContent = `Low ${E.formatTemp(hero.loTempC, state.unit, 0)} · Rain ${hero.precipProb}% (${hero.precipMm} mm)`;
@@ -938,10 +949,34 @@
     return { hero, todayDate, selectedDate, tz };
   }
 
+  // Temperature to colour stop (cold blue -> mild green -> warm amber -> hot red), Celsius input
+  function tempColor(c) {
+    const stops = [
+      [-10, [129, 140, 248]],
+      [0, [96, 165, 250]],
+      [10, [45, 212, 191]],
+      [18, [163, 230, 53]],
+      [24, [250, 204, 21]],
+      [30, [251, 146, 60]],
+      [36, [239, 68, 68]],
+    ];
+    if (!isNum(c)) return 'rgb(148,163,184)';
+    if (c <= stops[0][0]) return `rgb(${stops[0][1].join(',')})`;
+    for (let i = 1; i < stops.length; i++) {
+      if (c <= stops[i][0]) {
+        const [t0, c0] = stops[i - 1];
+        const [t1, c1] = stops[i];
+        const f = (c - t0) / (t1 - t0);
+        return `rgb(${c0.map((v, k) => Math.round(v + (c1[k] - v) * f)).join(',')})`;
+      }
+    }
+    return `rgb(${stops[stops.length - 1][1].join(',')})`;
+  }
+
   function renderDateStrip(entry, ctx) {
-    const strip = document.getElementById('date-pills');
+    const list = document.getElementById('date-pills');
     const backBtn = document.getElementById('back-today-btn');
-    clearNode(strip);
+    clearNode(list);
 
     if (!entry?.consensus?.daily?.length || !ctx) {
       backBtn.classList.add('hidden');
@@ -950,34 +985,62 @@
 
     backBtn.classList.toggle('hidden', ctx.selectedDate === ctx.todayDate);
 
-    for (const day of entry.consensus.daily) {
+    const days = entry.consensus.daily;
+    const mins = days.map((d) => d.minTempC).filter(isNum);
+    const maxs = days.map((d) => d.maxTempC).filter(isNum);
+    const lo = mins.length ? Math.min(...mins) : 0;
+    const hi = maxs.length ? Math.max(...maxs) : 1;
+    const span = Math.max(1, hi - lo);
+    const nowC = ctx.hero.isToday || ctx.selectedDate === ctx.todayDate ? entry.consensus.now?.tempC : null;
+
+    for (const day of days) {
       const isActive = day.date === ctx.selectedDate;
-      const pill = el('button', `date-pill${isActive ? ' active' : ''}`);
-      pill.type = 'button';
-      pill.setAttribute('role', 'tab');
-      pill.setAttribute('aria-selected', String(isActive));
+      const isToday = day.date === ctx.todayDate;
+      const row = el('button', `day-row${isActive ? ' active' : ''}`);
+      row.type = 'button';
+      row.setAttribute('role', 'tab');
+      row.setAttribute('aria-selected', String(isActive));
 
       const lbl = E.formatDatePillLabel(day.date, ctx.todayDate);
-      const shortDay = lbl.includes(',') ? lbl.split(',')[0] : lbl;
-      pill.appendChild(el('span', 'date-pill-day', shortDay));
-      pill.appendChild(el('span', 'date-pill-sub', day.date.slice(5)));
+      const shortDay = isToday ? 'Today' : lbl.includes(',') ? lbl.split(',')[0] : lbl;
+      const dayCol = el('span', 'day-name');
+      dayCol.appendChild(el('span', 'day-name-main', shortDay.slice(0, 3) === 'Tom' ? 'Tmrw' : shortDay));
+      dayCol.appendChild(el('span', 'day-name-sub', `${Number(day.date.slice(8, 10))}/${Number(day.date.slice(5, 7))}`));
+      row.appendChild(dayCol);
 
+      const iconCol = el('span', 'day-icon');
       const cond = E.describeWmoCode(day.weatherCode, true);
-      pill.appendChild(renderWeatherIconSvg(cond.iconKey, 24));
-      pill.appendChild(
-        el(
-          'span',
-          'date-pill-temps',
-          `${E.formatTemp(day.minTempC, state.unit, 0)} / ${E.formatTemp(day.maxTempC, state.unit, 0)}`
-        )
-      );
-      pill.appendChild(el('span', 'date-pill-rain', `${day.precipProb}%`));
+      iconCol.appendChild(renderWeatherIconSvg(cond.iconKey, 26));
+      iconCol.appendChild(el('span', 'day-rain' + (day.precipProb >= 20 ? '' : ' faint'), `${day.precipProb}%`));
+      row.appendChild(iconCol);
 
-      pill.addEventListener('click', () => {
+      row.appendChild(el('span', 'day-lo', E.formatTemp(day.minTempC, state.unit, 0)));
+
+      const track = el('span', 'day-bar');
+      if (isNum(day.minTempC) && isNum(day.maxTempC)) {
+        const left = ((day.minTempC - lo) / span) * 100;
+        const width = Math.max(6, ((day.maxTempC - day.minTempC) / span) * 100);
+        const fill = el('span', 'day-bar-fill');
+        fill.style.left = `${left}%`;
+        fill.style.width = `${Math.min(100 - left, width)}%`;
+        fill.style.background = `linear-gradient(90deg, ${tempColor(day.minTempC)}, ${tempColor(day.maxTempC)})`;
+        track.appendChild(fill);
+        if (isToday && isNum(nowC)) {
+          const dot = el('span', 'day-bar-now');
+          dot.style.left = `${Math.max(0, Math.min(100, ((nowC - lo) / span) * 100))}%`;
+          track.appendChild(dot);
+        }
+      }
+      row.appendChild(track);
+
+      row.appendChild(el('span', 'day-hi', E.formatTemp(day.maxTempC, state.unit, 0)));
+
+      row.addEventListener('click', () => {
         state.selectedDate = day.date;
         render();
+        document.getElementById('hero-card')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       });
-      strip.appendChild(pill);
+      list.appendChild(row);
     }
   }
 
@@ -1108,38 +1171,59 @@
 
     if (!slice.length) return;
 
-    // Inline SVG temperature curve
-    const vals = slice.map((h) => E.convertTemp(h.tempC, state.unit)).filter((v) => isNum(v));
-    if (vals.length >= 2) {
-      const minV = Math.min(...vals);
-      const maxV = Math.max(...vals);
+    // Inline SVG temperature curve, one column per hour so points sit under each hour
+    const COL = 58;
+    const vals = slice.map((h) => E.convertTemp(h.tempC, state.unit));
+    const numeric = vals.filter((v) => isNum(v));
+    if (numeric.length >= 2) {
+      const minV = Math.min(...numeric);
+      const maxV = Math.max(...numeric);
       const span = Math.max(2, maxV - minV);
-      const w = 600;
-      const h = 84;
-      const padX = 16;
-      const padY = 16;
+      const w = slice.length * COL;
+      const h = 56;
+      const padY = 10;
 
       const svg = svgEl('svg', {
         class: 'hourly-svg',
+        width: w,
+        height: h,
         viewBox: `0 0 ${w} ${h}`,
-        preserveAspectRatio: 'none',
       });
 
-      const pts = slice.map((item, idx) => {
-        const val = E.convertTemp(item.tempC, state.unit);
-        const x = padX + (idx / Math.max(1, slice.length - 1)) * (w - padX * 2);
-        const y = h - padY - (((val ?? minV) - minV) / span) * (h - padY * 2);
-        return { x, y, val };
+      const pts = vals.map((val, idx) => {
+        const x = COL / 2 + idx * COL;
+        const y = h - padY - (((isNum(val) ? val : minV) - minV) / span) * (h - padY * 2);
+        return { x, y, val, c: slice[idx].tempC };
       });
 
-      const lineD = pts.map((p, i) => `${i === 0 ? 'M' : 'L'}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
-      const areaD = `${lineD} L${pts[pts.length - 1].x.toFixed(1)},${h} L${pts[0].x.toFixed(1)},${h} Z`;
+      // Smooth Catmull-Rom style curve
+      let lineD = `M${pts[0].x.toFixed(1)},${pts[0].y.toFixed(1)}`;
+      for (let i = 0; i < pts.length - 1; i++) {
+        const p0 = pts[i - 1] || pts[i];
+        const p1 = pts[i];
+        const p2 = pts[i + 1];
+        const p3 = pts[i + 2] || p2;
+        const c1x = p1.x + (p2.x - p0.x) / 6;
+        const c1y = p1.y + (p2.y - p0.y) / 6;
+        const c2x = p2.x - (p3.x - p1.x) / 6;
+        const c2y = p2.y - (p3.y - p1.y) / 6;
+        lineD += ` C${c1x.toFixed(1)},${c1y.toFixed(1)} ${c2x.toFixed(1)},${c2y.toFixed(1)} ${p2.x.toFixed(1)},${p2.y.toFixed(1)}`;
+      }
+      const last = pts[pts.length - 1];
+      const areaD = `${lineD} L${last.x.toFixed(1)},${h} L${pts[0].x.toFixed(1)},${h} Z`;
 
       const defs = svgEl('defs');
-      const grad = svgEl('linearGradient', { id: 'tempAreaGrad', x1: '0', y1: '0', x2: '0', y2: '1' });
-      grad.appendChild(svgEl('stop', { offset: '0%', 'stop-color': '#38BDF8', 'stop-opacity': '0.38' }));
-      grad.appendChild(svgEl('stop', { offset: '100%', 'stop-color': '#38BDF8', 'stop-opacity': '0.02' }));
-      defs.appendChild(grad);
+      const stroke = svgEl('linearGradient', { id: 'tempStrokeGrad', x1: '0', y1: '0', x2: '1', y2: '0' });
+      pts.forEach((p, i) => {
+        stroke.appendChild(
+          svgEl('stop', { offset: `${((i / Math.max(1, pts.length - 1)) * 100).toFixed(1)}%`, 'stop-color': tempColor(p.c) })
+        );
+      });
+      const area = svgEl('linearGradient', { id: 'tempAreaGrad', x1: '0', y1: '0', x2: '0', y2: '1' });
+      area.appendChild(svgEl('stop', { offset: '0%', 'stop-color': '#FFFFFF', 'stop-opacity': '0.16' }));
+      area.appendChild(svgEl('stop', { offset: '100%', 'stop-color': '#FFFFFF', 'stop-opacity': '0' }));
+      defs.appendChild(stroke);
+      defs.appendChild(area);
       svg.appendChild(defs);
 
       svg.appendChild(svgEl('path', { d: areaD, fill: 'url(#tempAreaGrad)' }));
@@ -1147,21 +1231,14 @@
         svgEl('path', {
           d: lineD,
           fill: 'none',
-          stroke: '#38BDF8',
+          stroke: 'url(#tempStrokeGrad)',
           'stroke-width': 3,
           'stroke-linecap': 'round',
-          'stroke-linejoin': 'round',
         })
       );
-
-      // Highlight min and max points
-      const maxPt = pts.reduce((a, b) => (b.val > a.val ? b : a), pts[0]);
-      const minPt = pts.reduce((a, b) => (b.val < a.val ? b : a), pts[0]);
-      for (const [pt, color] of [
-        [maxPt, '#FBBF24'],
-        [minPt, '#BAE6FD'],
-      ]) {
-        svg.appendChild(svgEl('circle', { cx: pt.x.toFixed(1), cy: pt.y.toFixed(1), r: 4, fill: color }));
+      if (ctx.hero.isToday) {
+        svg.appendChild(svgEl('circle', { cx: pts[0].x, cy: pts[0].y.toFixed(1), r: 5, fill: '#FFFFFF' }));
+        svg.appendChild(svgEl('circle', { cx: pts[0].x, cy: pts[0].y.toFixed(1), r: 2.5, fill: tempColor(pts[0].c) }));
       }
       svgWrap.appendChild(svg);
     }
@@ -1173,7 +1250,7 @@
       const cond = E.describeWmoCode(item.weatherCode, item.isDay);
       box.appendChild(renderWeatherIconSvg(cond.iconKey, 24));
       box.appendChild(el('span', 'hour-temp', E.formatTemp(item.tempC, state.unit, 0)));
-      box.appendChild(el('span', 'hour-rain', `${item.precipProb}%`));
+      box.appendChild(el('span', 'hour-rain' + (item.precipProb >= 20 ? '' : ' faint'), `${item.precipProb}%`));
       strip.appendChild(box);
     });
   }
@@ -1314,9 +1391,47 @@
       : 'Regional High-Res runs a distinct local grid here alongside ECMWF AIFS, ECMWF IFS, DWD ICON, and NOAA GFS.';
   }
 
+  const COND_ICON_PATHS = {
+    wind: ['M3 8h11a3 3 0 1 0-3-3', 'M3 12h16a3 3 0 1 1-3 3', 'M3 16h7'],
+    rain: ['M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z'],
+    uv: ['M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z', 'M12 2v2', 'M12 20v2', 'M4.9 4.9l1.4 1.4', 'M17.7 17.7l1.4 1.4', 'M2 12h2', 'M20 12h2', 'M4.9 19.1l1.4-1.4', 'M17.7 6.3l1.4-1.4'],
+    humidity: ['M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z', 'M9 14a3 3 0 0 0 3 3'],
+    sun: ['M3 18h18', 'M7 18a5 5 0 0 1 10 0', 'M12 7v3', 'M5.6 11.6l1.4 1.4', 'M18.4 11.6L17 13'],
+    heat: ['M14 14.8V5a2 2 0 1 0-4 0v9.8a4 4 0 1 0 4 0z'],
+  };
+
+  function condIconFor(label) {
+    const l = label.toLowerCase();
+    if (l.includes('wind')) return 'wind';
+    if (l.includes('rain')) return 'rain';
+    if (l.includes('uv')) return 'uv';
+    if (l.includes('humid')) return 'humidity';
+    if (l.includes('day')) return 'sun';
+    if (l.includes('heat')) return 'heat';
+    return null;
+  }
+
   function addConditionTile(grid, label, value, detail) {
     const tile = el('div', 'cond-tile');
-    tile.appendChild(el('span', 'cond-label', label));
+    const labelEl = el('span', 'cond-label');
+    const iconKey = condIconFor(label);
+    if (iconKey) {
+      const svg = svgEl('svg', {
+        width: 14,
+        height: 14,
+        viewBox: '0 0 24 24',
+        fill: 'none',
+        stroke: 'currentColor',
+        'stroke-width': 2.2,
+        'stroke-linecap': 'round',
+        'stroke-linejoin': 'round',
+        'aria-hidden': 'true',
+      });
+      for (const d of COND_ICON_PATHS[iconKey]) svg.appendChild(svgEl('path', { d }));
+      labelEl.appendChild(svg);
+    }
+    labelEl.appendChild(document.createTextNode(label));
+    tile.appendChild(labelEl);
     tile.appendChild(el('span', 'cond-value', value));
     tile.appendChild(el('span', 'cond-detail', detail));
     grid.appendChild(tile);
@@ -1370,7 +1485,7 @@
       if (day?.sunrise || day?.sunset) {
         const sr = day.sunrise ? day.sunrise.slice(11, 16) : '--:--';
         const ss = day.sunset ? day.sunset.slice(11, 16) : '--:--';
-        addConditionTile(grid, 'Daylight', `${sr} -> ${ss}`, 'Sunrise & sunset');
+        addConditionTile(grid, 'Daylight', `${sr} → ${ss}`, 'Sunrise to sunset');
       }
 
       if (st?.wbgt) {
@@ -1404,7 +1519,7 @@
         addConditionTile(
           grid,
           'Daylight',
-          `${day.sunrise ? day.sunrise.slice(11, 16) : '--'} -> ${day.sunset ? day.sunset.slice(11, 16) : '--'}`,
+          `${day.sunrise ? day.sunrise.slice(11, 16) : '--'} → ${day.sunset ? day.sunset.slice(11, 16) : '--'}`,
           'Sunrise & sunset'
         );
       }
@@ -1866,7 +1981,7 @@
       const clockEl = document.getElementById('hero-clock');
       if (city && clockEl) {
         const tz = entry?.consensus?.timezone || city.tz || 'UTC';
-        clockEl.textContent = `Local time: ${E.formatLocalClock(tz, Date.now())}`;
+        clockEl.textContent = E.formatLocalClock(tz, Date.now());
       }
       if (entry && !entry.offline) {
         setFreshness('ok', `Live · ${E.formatRelativeAge(entry.fetchedAt)}`);

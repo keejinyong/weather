@@ -1,8 +1,8 @@
 :root {
   --bg-top: #0F294A;
   --bg-bottom: #1D4E89;
-  --card-bg: rgba(12, 23, 44, 0.42);
-  --card-border: rgba(255, 255, 255, 0.16);
+  --card-bg: rgba(10, 20, 40, 0.26);
+  --card-border: rgba(255, 255, 255, 0.14);
   --card-inner: rgba(255, 255, 255, 0.08);
   --text-main: #F8FAFC;
   --text-soft: rgba(241, 245, 249, 0.82);
@@ -12,48 +12,66 @@
   --good: #34D399;
   --warn: #FBBF24;
   --danger: #F87171;
-  --radius: 18px;
-  --shadow: 0 12px 32px rgba(5, 10, 24, 0.25);
+  --radius: 22px;
+  --shadow: 0 10px 30px rgba(5, 10, 24, 0.18);
+  --bg-mid: #2A6CB5;
+  --glow: rgba(255, 214, 110, 0.4);
 }
 
 body[data-theme="clear-day"] {
-  --bg-top: #0C2D59;
-  --bg-bottom: #1D5FA7;
+  --bg-top: #1B6FD1;
+  --bg-mid: #4FA3EC;
+  --bg-bottom: #8CC8F5;
+  --glow: rgba(255,214,110,0.55);
 }
 
 body[data-theme="clear-night"] {
-  --bg-top: #070D1F;
-  --bg-bottom: #162244;
+  --bg-top: #060B1C;
+  --bg-mid: #121C3D;
+  --bg-bottom: #24315E;
+  --glow: rgba(160,180,255,0.22);
 }
 
 body[data-theme="cloudy-day"] {
-  --bg-top: #1E324A;
-  --bg-bottom: #3B5572;
+  --bg-top: #3F5873;
+  --bg-mid: #64809E;
+  --bg-bottom: #8DA4BC;
+  --glow: rgba(255,255,255,0.25);
 }
 
 body[data-theme="cloudy-night"] {
-  --bg-top: #0F172A;
-  --bg-bottom: #24324B;
+  --bg-top: #0B1220;
+  --bg-mid: #1B2638;
+  --bg-bottom: #2D3B52;
+  --glow: rgba(148,163,184,0.18);
 }
 
 body[data-theme="rain"] {
-  --bg-top: #102033;
-  --bg-bottom: #26435F;
+  --bg-top: #1D2B3C;
+  --bg-mid: #36506B;
+  --bg-bottom: #557392;
+  --glow: rgba(125,211,252,0.18);
 }
 
 body[data-theme="storm"] {
-  --bg-top: #121226;
-  --bg-bottom: #2A254B;
+  --bg-top: #0E0D1F;
+  --bg-mid: #251F44;
+  --bg-bottom: #3B3366;
+  --glow: rgba(196,181,253,0.22);
 }
 
 body[data-theme="snow"] {
-  --bg-top: #1D3557;
-  --bg-bottom: #456990;
+  --bg-top: #5E7FA6;
+  --bg-mid: #8AA7C7;
+  --bg-bottom: #B9CCE0;
+  --glow: rgba(255,255,255,0.4);
 }
 
 body[data-theme="fog"] {
-  --bg-top: #26323F;
-  --bg-bottom: #475569;
+  --bg-top: #4A5664;
+  --bg-mid: #6B7785;
+  --bg-bottom: #919CA8;
+  --glow: rgba(255,255,255,0.22);
 }
 
 *, *::before, *::after {
@@ -64,8 +82,7 @@ html, body {
   margin: 0;
   padding: 0;
   min-height: 100%;
-  background: linear-gradient(165deg, var(--bg-top) 0%, var(--bg-bottom) 100%);
-  background-attachment: fixed;
+  background: var(--bg-top);
   color: var(--text-main);
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Segoe UI", Roboto, sans-serif;
   -webkit-font-smoothing: antialiased;
@@ -436,127 +453,6 @@ a {
   color: var(--text-muted);
 }
 
-/* Hero Card */
-.hero-card {
-  padding: 18px;
-}
-
-.hero-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 10px;
-}
-
-.hero-place {
-  min-width: 0;
-}
-
-.hero-city {
-  margin: 0;
-  font-size: 26px;
-  font-weight: 700;
-  letter-spacing: -0.025em;
-  line-height: 1.12;
-}
-
-.hero-sub {
-  margin: 4px 0 0;
-  font-size: 13px;
-  color: var(--text-soft);
-}
-
-.hero-clock {
-  margin: 3px 0 0;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--accent);
-  font-variant-numeric: tabular-nums;
-}
-
-.source-pill {
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  padding: 4px 9px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.14);
-  color: var(--text-main);
-  white-space: nowrap;
-  flex-shrink: 0;
-}
-
-.source-pill.station {
-  background: rgba(16, 185, 129, 0.25);
-  border: 1px solid rgba(52, 211, 153, 0.55);
-  color: #A7F3D0;
-}
-
-.source-pill.forecast {
-  background: rgba(56, 189, 248, 0.24);
-  border: 1px solid rgba(56, 189, 248, 0.45);
-  color: #BAE6FD;
-}
-
-.hero-main {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-top: 14px;
-}
-
-.hero-temp-wrap {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  min-width: 0;
-}
-
-.hero-temp {
-  font-size: 62px;
-  font-weight: 300;
-  letter-spacing: -0.04em;
-  line-height: 1;
-  font-variant-numeric: tabular-nums;
-  flex-shrink: 0;
-}
-
-.hero-cond-stack {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
-}
-
-.hero-condition {
-  font-size: 18px;
-  font-weight: 600;
-  line-height: 1.2;
-}
-
-.hero-station-note {
-  font-size: 12px;
-  color: #A7F3D0;
-  font-weight: 600;
-}
-
-.hero-meta {
-  font-size: 13px;
-  color: var(--text-soft);
-  font-variant-numeric: tabular-nums;
-}
-
-.hero-icon {
-  width: 66px;
-  height: 66px;
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
 .accuracy-line {
   font-size: 12px;
   line-height: 1.4;
@@ -592,81 +488,6 @@ a {
 }
 
 /* Date Pills */
-.date-strip-card {
-  padding: 13px 14px;
-}
-
-.date-strip-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-bottom: 10px;
-}
-
-.date-pills {
-  display: flex;
-  gap: 8px;
-  overflow-x: auto;
-  scrollbar-width: none;
-  padding-bottom: 2px;
-}
-
-.date-pills::-webkit-scrollbar {
-  display: none;
-}
-
-.date-pill {
-  min-width: 78px;
-  padding: 9px 8px;
-  border-radius: 14px;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  background: var(--card-inner);
-  color: var(--text-main);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-  flex-shrink: 0;
-  cursor: pointer;
-  transition: background 0.15s ease, border-color 0.15s ease;
-}
-
-.date-pill.active {
-  background: rgba(56, 189, 248, 0.28);
-  color: #FFFFFF;
-  border-color: rgba(255, 255, 255, 0.92);
-  box-shadow: 0 4px 14px rgba(2, 6, 23, 0.24);
-}
-
-.date-pill-day {
-  font-size: 11px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.03em;
-}
-
-.date-pill-sub {
-  font-size: 11px;
-  opacity: 0.72;
-}
-
-.date-pill-temps {
-  font-size: 12px;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-}
-
-.date-pill-rain {
-  font-size: 11px;
-  font-weight: 700;
-  color: #7DD3FC;
-}
-
-.date-pill.active .date-pill-rain {
-  color: #BAE6FD;
-}
-
 /* Layers to Wear Card */
 .layers-badge {
   font-size: 11px;
@@ -840,67 +661,6 @@ a {
 }
 
 /* Hourly Precision */
-.hourly-svg-wrap {
-  width: 100%;
-  overflow: hidden;
-  margin-bottom: 10px;
-}
-
-.hourly-svg {
-  width: 100%;
-  height: 84px;
-  display: block;
-}
-
-.hourly-strip {
-  display: flex;
-  gap: 8px;
-  overflow-x: auto;
-  scrollbar-width: none;
-  padding-bottom: 2px;
-}
-
-.hourly-strip::-webkit-scrollbar {
-  display: none;
-}
-
-.hour-item {
-  min-width: 64px;
-  padding: 10px 7px;
-  border-radius: 13px;
-  background: var(--card-inner);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 6px;
-  flex-shrink: 0;
-}
-
-.hour-item.now {
-  background: rgba(56, 189, 248, 0.22);
-  border-color: rgba(56, 189, 248, 0.55);
-}
-
-.hour-time {
-  font-size: 11px;
-  font-weight: 700;
-  color: var(--text-soft);
-  font-variant-numeric: tabular-nums;
-}
-
-.hour-temp {
-  font-size: 15px;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-}
-
-.hour-rain {
-  font-size: 11px;
-  font-weight: 700;
-  color: #7DD3FC;
-}
-
 /* Multi-Model Consensus Disclosure */
 .models-disclosure {
   padding: 0;
@@ -1540,4 +1300,401 @@ a {
   box-shadow: 0 10px 25px rgba(2, 6, 23, 0.35);
   max-width: calc(100vw - 32px);
   text-align: center;
+}
+
+
+/* ===== Visual refresh (Dec 2026) ===== */
+
+/* Full-height sky that never cuts off on long scrolls (iOS ignores background-attachment: fixed) */
+body::before,
+body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  transition: opacity 0.6s ease, background 0.6s ease;
+}
+
+body::before {
+  background: linear-gradient(180deg, var(--bg-top) 0%, var(--bg-mid) 55%, var(--bg-bottom) 100%);
+}
+
+body::after {
+  background: radial-gradient(120% 60% at 85% -10%, var(--glow) 0%, transparent 55%);
+}
+
+.topbar {
+  background: rgba(8, 15, 32, 0.28);
+  border-bottom-color: rgba(255, 255, 255, 0.08);
+}
+
+.city-pill {
+  background: rgba(255, 255, 255, 0.1);
+  border-color: rgba(255, 255, 255, 0.14);
+}
+
+/* Hero: sits directly on the sky, centred like the native Weather app */
+.hero-card {
+  text-align: center;
+  padding: 18px 12px 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-shadow: 0 1px 12px rgba(0, 0, 0, 0.12);
+}
+
+.hero-top-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.hero-clock {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+.source-pill {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+  color: var(--text-main);
+  white-space: nowrap;
+  text-shadow: none;
+}
+
+.source-pill.station {
+  background: rgba(16, 185, 129, 0.3);
+  color: #D1FAE5;
+}
+
+.source-pill.forecast {
+  background: rgba(255, 255, 255, 0.22);
+  color: #FFFFFF;
+}
+
+.hero-city {
+  margin: 0;
+  font-size: 32px;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+}
+
+.hero-sub {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: var(--text-soft);
+}
+
+.hero-temp {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  margin: 2px 0 0 18px;
+  font-size: 104px;
+  font-weight: 200;
+  letter-spacing: -0.05em;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.ht-int {
+  display: block;
+}
+
+.ht-dec {
+  font-size: 40px;
+  font-weight: 300;
+  letter-spacing: -0.02em;
+  margin-top: 12px;
+  opacity: 0.85;
+}
+
+.hero-condition-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.hero-icon {
+  display: inline-flex;
+  width: 30px;
+  height: 30px;
+}
+
+.hero-condition {
+  font-size: 20px;
+  font-weight: 500;
+}
+
+.hero-meta {
+  margin-top: 4px;
+  font-size: 17px;
+  font-weight: 500;
+  white-space: pre;
+  font-variant-numeric: tabular-nums;
+}
+
+.hero-station-note {
+  margin-top: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #D1FAE5;
+}
+
+/* Section titles */
+.card-title {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  color: rgba(255, 255, 255, 0.62);
+}
+
+.card-head,
+.date-strip-bar {
+  padding-bottom: 9px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+/* 10-day: vertical list with temperature range bars */
+.date-strip-card {
+  padding: 13px 16px 6px;
+}
+
+.date-strip-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 24px;
+}
+
+.day-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.day-row {
+  display: grid;
+  grid-template-columns: 58px 50px 38px minmax(0, 1fr) 38px;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 50px;
+  padding: 4px 6px;
+  margin: 0 -6px;
+  width: calc(100% + 12px);
+  border: 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 0;
+  background: transparent;
+  color: var(--text-main);
+  text-align: left;
+  cursor: pointer;
+  font-variant-numeric: tabular-nums;
+  transition: background 0.15s ease;
+}
+
+.day-row:last-child {
+  border-bottom: 0;
+}
+
+.day-row.active {
+  background: rgba(255, 255, 255, 0.12);
+  border-radius: 12px;
+  border-bottom-color: transparent;
+}
+
+.day-name {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.15;
+}
+
+.day-name-main {
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.day-name-sub {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.day-icon {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1;
+}
+
+.day-rain {
+  font-size: 11px;
+  font-weight: 700;
+  color: #7DD3FC;
+  margin-top: 1px;
+}
+
+.day-rain.faint,
+.hour-rain.faint {
+  visibility: hidden;
+}
+
+.day-lo,
+.day-hi {
+  font-size: 17px;
+  font-weight: 600;
+  text-align: right;
+}
+
+.day-lo {
+  color: var(--text-muted);
+}
+
+.day-bar {
+  position: relative;
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.18);
+}
+
+.day-bar-fill {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-radius: 999px;
+}
+
+.day-bar-now {
+  position: absolute;
+  top: 50%;
+  width: 9px;
+  height: 9px;
+  margin-left: -4.5px;
+  border-radius: 50%;
+  background: #FFFFFF;
+  border: 2px solid rgba(0, 0, 0, 0.25);
+  transform: translateY(-50%);
+}
+
+/* Hourly: one scroll area; curve columns line up with hour columns */
+.hourly-scroll {
+  overflow-x: auto;
+  scrollbar-width: none;
+  margin: 0 -16px;
+  padding: 6px 16px 0;
+  -webkit-overflow-scrolling: touch;
+}
+
+.hourly-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.hourly-strip {
+  display: flex;
+  width: max-content;
+}
+
+.hour-item {
+  width: 58px;
+  padding: 6px 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  flex-shrink: 0;
+  border-radius: 14px;
+}
+
+.hour-item.now {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.hour-time {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+.hour-item.now .hour-time {
+  color: #FFFFFF;
+}
+
+.hour-temp {
+  font-size: 18px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.hour-rain {
+  font-size: 11px;
+  font-weight: 700;
+  color: #7DD3FC;
+  min-height: 13px;
+}
+
+.hourly-svg-wrap {
+  width: max-content;
+  margin-top: 2px;
+}
+
+.hourly-svg {
+  display: block;
+}
+
+/* Condition tiles */
+.cond-tile {
+  border-radius: var(--radius);
+  padding: 13px 15px 14px;
+  gap: 6px;
+  min-height: 112px;
+}
+
+.cond-tile:last-child:nth-child(odd) {
+  grid-column: span 2;
+  min-height: 0;
+}
+
+.cond-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.62);
+}
+
+.cond-value {
+  font-size: 26px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+
+.cond-detail {
+  margin-top: auto;
+  font-size: 13px;
+}
+
+.attr-footer {
+  color: rgba(255, 255, 255, 0.72);
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.25);
+}
+
+@media (min-width: 860px) {
+  .hero-card {
+    padding-top: 28px;
+  }
 }
