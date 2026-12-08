@@ -1143,6 +1143,57 @@ a {
   flex-wrap: wrap;
 }
 
+.cf-connect-details {
+  border-top: 1px solid #BFDBFE;
+  padding-top: 8px;
+}
+
+.cf-connect-details summary {
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 700;
+  color: #1E40AF;
+  list-style: none;
+}
+
+.cf-connect-details summary::-webkit-details-marker {
+  display: none;
+}
+
+.cf-connect-body {
+  margin-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cf-connect-note {
+  margin: 0;
+  font-size: 11px;
+  color: #475569;
+  line-height: 1.4;
+}
+
+.cf-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #334155;
+}
+
+.cf-field input {
+  width: 100%;
+  min-height: 42px;
+  padding: 8px 10px;
+  border: 1px solid #CBD5E1;
+  border-radius: 10px;
+  background: #FFFFFF;
+  color: #0F172A;
+  font-size: 16px;
+}
+
 .saved-heading {
   margin: 0 0 8px;
   font-size: 13px;
@@ -1247,6 +1298,12 @@ a {
 .compare-city {
   font-size: 15px;
   font-weight: 700;
+}
+
+.compare-dates {
+  font-size: 11px;
+  font-weight: 600;
+  color: #2563EB;
 }
 
 .compare-meta {

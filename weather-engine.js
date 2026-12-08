@@ -643,10 +643,14 @@
       };
     });
 
+    const rawElev = openMeteoJson.elevation;
+    const elevationM =
+      isNum(rawElev) && rawElev > -500 && rawElev < 9000 ? Math.round(rawElev) : null;
+
     return {
       timezone: tz,
       timezoneAbbreviation: openMeteoJson.timezone_abbreviation || '',
-      elevationM: isNum(openMeteoJson.elevation) ? Math.round(openMeteoJson.elevation) : null,
+      elevationM,
       bestMatchAlias: aliasInfo.aliasedTo,
       bestMatchLabel: aliasInfo.label,
       now: {
@@ -1004,6 +1008,8 @@
     };
   }
 
+  const MAX_CITIES = 30;
+
   function sanitizeCityName(raw) {
     return String(raw || '')
       .replace(/[\u0000-\u001F\u007F<>~|]/g, ' ')
@@ -1012,39 +1018,72 @@
       .slice(0, 60);
   }
 
+  function sanitizeDateRange(raw) {
+    return String(raw || '')
+      .replace(/[\u0000-\u001F\u007F<>~|]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 28);
+  }
+
   function extractCitiesFromCityFlowPayload(payload) {
-    if (!payload || !Array.isArray(payload.cities)) return [];
+    if (!payload || typeof payload !== 'object') return [];
     const out = [];
-    for (const c of payload.cities) {
-      const cleanName = sanitizeCityName(String(c?.name || '').replace(/\s*\(Sample\)\s*$/i, ''));
-      if (!cleanName) continue;
-      const lats = [];
-      const lngs = [];
-      for (const day of c.days || []) {
-        for (const stop of day.stops || []) {
-          const lat = Number(stop?.lat);
-          const lng = Number(stop?.lng);
-          if (isNum(lat) && isNum(lng) && lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180) {
-            lats.push(lat);
-            lngs.push(lng);
+
+    if (Array.isArray(payload.cities)) {
+      for (const c of payload.cities) {
+        const cleanName = sanitizeCityName(String(c?.name || '').replace(/\s*\(Sample\)\s*$/i, ''));
+        if (!cleanName) continue;
+        const lats = [];
+        const lngs = [];
+        for (const day of c.days || []) {
+          for (const stop of day.stops || []) {
+            const lat = Number(stop?.lat);
+            const lng = Number(stop?.lng);
+            if (isNum(lat) && isNum(lng) && lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180) {
+              lats.push(lat);
+              lngs.push(lng);
+            }
           }
         }
+        const hasCoords = lats.length > 0 && lngs.length > 0;
+        out.push({
+          id: `cf-${cleanName.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`,
+          name: cleanName,
+          lat: hasCoords ? Number(median(lats).toFixed(4)) : null,
+          lon: hasCoords ? Number(median(lngs).toFixed(4)) : null,
+          tz: '',
+          source: 'cityflow',
+          dateRange: sanitizeDateRange(c.dateRange || ''),
+          needsGeocode: !hasCoords,
+        });
       }
-      const medLat = lats.length ? round2(median(lats) * 100) / 100 : null;
-      const medLng = lngs.length ? round2(median(lngs) * 100) / 100 : null;
-      const hasCoords = isNum(medLat) && isNum(medLng);
-      out.push({
-        id: `cf-${cleanName.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`,
-        name: cleanName,
-        lat: hasCoords ? Number(median(lats).toFixed(4)) : null,
-        lon: hasCoords ? Number(median(lngs).toFixed(4)) : null,
-        tz: '',
-        source: 'cityflow',
-        dateRange: String(c.dateRange || '').trim(),
-        needsGeocode: !hasCoords,
-      });
     }
-    return out;
+
+    if (Array.isArray(payload.tripStops)) {
+      const stopEntries = [];
+      for (const s of payload.tripStops) {
+        const cleanName = sanitizeCityName(s?.name || s?.city || '');
+        if (!cleanName) continue;
+        const lat = Number(s?.lat);
+        const lon = Number(s?.lon ?? s?.lng);
+        const hasCoords =
+          isNum(lat) && isNum(lon) && lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180;
+        stopEntries.push({
+          id: `trip-${cleanName.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`,
+          name: cleanName,
+          lat: hasCoords ? Number(lat.toFixed(4)) : null,
+          lon: hasCoords ? Number(lon.toFixed(4)) : null,
+          tz: s?.tz ? String(s.tz).replace(/[^A-Za-z0-9_/+.-]/g, '').slice(0, 48) : '',
+          source: 'cityflow',
+          dateRange: sanitizeDateRange(s?.dateRange || s?.dates || ''),
+          needsGeocode: !hasCoords,
+        });
+      }
+      return mergeCityLists(out, stopEntries);
+    }
+
+    return out.slice(0, MAX_CITIES);
   }
 
   function mergeCityLists(existingCities, importedCities) {
@@ -1061,8 +1100,9 @@
         return false;
       });
       if (idx >= 0) {
-        if (imp.dateRange && !merged[idx].dateRange) {
-          merged[idx].dateRange = imp.dateRange;
+        const impRange = sanitizeDateRange(imp.dateRange || '');
+        if (impRange && !merged[idx].dateRange) {
+          merged[idx].dateRange = impRange;
         }
         if ((!isNum(merged[idx].lat) || !isNum(merged[idx].lon)) && isNum(imp.lat) && isNum(imp.lon)) {
           merged[idx].lat = imp.lat;
@@ -1070,23 +1110,24 @@
           merged[idx].needsGeocode = false;
         }
       } else {
-        merged.push({ ...imp, name: clean });
+        merged.push({ ...imp, name: clean, dateRange: sanitizeDateRange(imp.dateRange || '') });
       }
     }
-    return merged.slice(0, 12);
+    return merged.slice(0, MAX_CITIES);
   }
 
   function encodeShareParams({ cities, activeIndex, activeIsGps, date, todayDate, unit }) {
     const params = new URLSearchParams();
     const list = (cities || [])
       .filter((c) => isNum(c.lat) && isNum(c.lon))
-      .slice(0, 12)
+      .slice(0, MAX_CITIES)
       .map((c) => {
         const name = sanitizeCityName(c.name) || 'City';
         const lat = Number(c.lat).toFixed(4);
         const lon = Number(c.lon).toFixed(4);
         const tz = String(c.tz || '').replace(/[^A-Za-z0-9_/+.-]/g, '').slice(0, 48);
-        return `${name}~${lat}~${lon}~${tz}`;
+        const dr = sanitizeDateRange(c.dateRange || '');
+        return dr ? `${name}~${lat}~${lon}~${tz}~${dr}` : `${name}~${lat}~${lon}~${tz}`;
       });
     if (list.length) {
       params.set('c', list.join('|'));
@@ -1111,13 +1152,14 @@
     const cRaw = params.get('c');
     const cities = [];
     if (cRaw) {
-      for (const token of cRaw.split('|').slice(0, 12)) {
+      for (const token of cRaw.split('|').slice(0, MAX_CITIES)) {
         const parts = token.split('~');
         if (parts.length < 3) continue;
         const name = sanitizeCityName(parts[0]);
         const lat = Number(parts[1]);
         const lon = Number(parts[2]);
         const tz = parts[3] ? String(parts[3]).replace(/[^A-Za-z0-9_/+.-]/g, '').slice(0, 48) : '';
+        const dateRange = parts[4] ? sanitizeDateRange(parts[4]) : '';
         if (!name || !isNum(lat) || !isNum(lon) || lat < -90 || lat > 90 || lon < -180 || lon > 180) {
           continue;
         }
@@ -1127,6 +1169,7 @@
           lat: Number(lat.toFixed(4)),
           lon: Number(lon.toFixed(4)),
           tz,
+          dateRange,
           source: 'shared',
           needsGeocode: false,
         });
@@ -1161,6 +1204,7 @@
   }
 
   return {
+    MAX_CITIES,
     MODEL_DEFS,
     describeWmoCode,
     haversineKm,
@@ -1188,6 +1232,7 @@
     parseNwsAlerts,
     buildHeroView,
     sanitizeCityName,
+    sanitizeDateRange,
     extractCitiesFromCityFlowPayload,
     mergeCityLists,
     encodeShareParams,
