@@ -1026,6 +1026,17 @@
       .slice(0, 28);
   }
 
+  function toFiniteCoord(val) {
+    if (val === null || val === undefined || val === '' || typeof val === 'boolean') return null;
+    const n = Number(val);
+    return Number.isFinite(n) ? n : null;
+  }
+
+  function sanitizeCountryCode(raw) {
+    const s = String(raw || '').trim().toUpperCase();
+    return /^[A-Z]{2}$/.test(s) ? s : '';
+  }
+
   function extractCitiesFromCityFlowPayload(payload) {
     if (!payload || typeof payload !== 'object') return [];
     const out = [];
@@ -1038,8 +1049,8 @@
         const lngs = [];
         for (const day of c.days || []) {
           for (const stop of day.stops || []) {
-            const lat = Number(stop?.lat);
-            const lng = Number(stop?.lng);
+            const lat = toFiniteCoord(stop?.lat);
+            const lng = toFiniteCoord(stop?.lng);
             if (isNum(lat) && isNum(lng) && lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180) {
               lats.push(lat);
               lngs.push(lng);
@@ -1053,6 +1064,8 @@
           lat: hasCoords ? Number(median(lats).toFixed(4)) : null,
           lon: hasCoords ? Number(median(lngs).toFixed(4)) : null,
           tz: '',
+          country: sanitizeCityName(c?.country || ''),
+          countryCode: sanitizeCountryCode(c?.countryCode || ''),
           source: 'cityflow',
           dateRange: sanitizeDateRange(c.dateRange || ''),
           needsGeocode: !hasCoords,
@@ -1065,20 +1078,25 @@
       for (const s of payload.tripStops) {
         const cleanName = sanitizeCityName(s?.name || s?.city || '');
         if (!cleanName) continue;
-        const lat = Number(s?.lat);
-        const lon = Number(s?.lon ?? s?.lng);
+        const lat = toFiniteCoord(s?.lat);
+        const lon = toFiniteCoord(s?.lon ?? s?.lng);
         const hasCoords =
           isNum(lat) && isNum(lon) && lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180;
-        stopEntries.push({
+        const entry = {
           id: `trip-${cleanName.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`,
           name: cleanName,
           lat: hasCoords ? Number(lat.toFixed(4)) : null,
           lon: hasCoords ? Number(lon.toFixed(4)) : null,
           tz: s?.tz ? String(s.tz).replace(/[^A-Za-z0-9_/+.-]/g, '').slice(0, 48) : '',
-          source: 'cityflow',
+          country: sanitizeCityName(s?.country || ''),
+          countryCode: sanitizeCountryCode(s?.countryCode || ''),
+          source: 'trip',
           dateRange: sanitizeDateRange(s?.dateRange || s?.dates || ''),
           needsGeocode: !hasCoords,
-        });
+        };
+        const fb = sanitizeCityName(s?.fallbackQuery || '');
+        if (fb) entry.fallbackQuery = fb;
+        stopEntries.push(entry);
       }
       return mergeCityLists(out, stopEntries);
     }
@@ -1104,6 +1122,18 @@
         if (impRange && !merged[idx].dateRange) {
           merged[idx].dateRange = impRange;
         }
+        if (imp.country && !merged[idx].country) {
+          merged[idx].country = sanitizeCityName(imp.country);
+        }
+        if (imp.countryCode && !merged[idx].countryCode) {
+          merged[idx].countryCode = sanitizeCountryCode(imp.countryCode);
+        }
+        if (imp.tz && !merged[idx].tz) {
+          merged[idx].tz = imp.tz;
+        }
+        if (imp.fallbackQuery && !merged[idx].fallbackQuery) {
+          merged[idx].fallbackQuery = sanitizeCityName(imp.fallbackQuery);
+        }
         if ((!isNum(merged[idx].lat) || !isNum(merged[idx].lon)) && isNum(imp.lat) && isNum(imp.lon)) {
           merged[idx].lat = imp.lat;
           merged[idx].lon = imp.lon;
@@ -1114,6 +1144,25 @@
       }
     }
     return merged.slice(0, MAX_CITIES);
+  }
+
+  function syncTripCities(existingCities, incomingTripCities) {
+    const manualCities = Array.isArray(existingCities)
+      ? existingCities.filter((c) => c && c.source === 'manual').map((c) => ({ ...c }))
+      : [];
+    const normalizedTrip = Array.isArray(incomingTripCities)
+      ? incomingTripCities
+          .filter((c) => c && sanitizeCityName(c.name))
+          .map((c) => ({
+            ...c,
+            name: sanitizeCityName(c.name),
+            dateRange: sanitizeDateRange(c.dateRange || ''),
+            country: sanitizeCityName(c.country || ''),
+            countryCode: sanitizeCountryCode(c.countryCode || ''),
+            source: 'trip',
+          }))
+      : [];
+    return mergeCityLists(normalizedTrip, manualCities).slice(0, MAX_CITIES);
   }
 
   function encodeShareParams({ cities, activeIndex, activeIsGps, date, todayDate, unit }) {
@@ -1235,6 +1284,7 @@
     sanitizeDateRange,
     extractCitiesFromCityFlowPayload,
     mergeCityLists,
+    syncTripCities,
     encodeShareParams,
     decodeShareParams,
   };
