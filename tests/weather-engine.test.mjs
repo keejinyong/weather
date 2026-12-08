@@ -382,3 +382,58 @@ test('timezone formatting and temperature unit helpers work accurately', () => {
   assert.equal(E.formatTemp(25.0, 'f', 0), '77°');
   assert.equal(E.formatWind(16.1, 'f'), '10 mph');
 });
+
+test('supports up to 30 cities, optional 5th dateRange segment, and tripStops merging', () => {
+  const cities25 = Array.from({ length: 25 }, (_, i) => ({
+    name: `Stop ${i + 1}`,
+    lat: -45 + i * 2,
+    lon: -70 + i * 2,
+    tz: 'UTC',
+    dateRange: `${i + 1}-${i + 2} Jan`,
+  }));
+  const qs = E.encodeShareParams({
+    cities: cities25,
+    activeIndex: 24,
+    activeIsGps: false,
+    unit: 'c',
+  });
+  const decoded = E.decodeShareParams(qs);
+  assert.equal(decoded.cities.length, 25);
+  assert.equal(decoded.activeIndex, 24);
+  assert.equal(decoded.cities[0].dateRange, '1-2 Jan');
+  assert.equal(decoded.cities[24].dateRange, '25-26 Jan');
+
+  // Sanitization strips control chars and ~|<> delimiters from dateRange
+  const cleanDr = E.sanitizeDateRange('10-18 Dec <bad>~|extra');
+  assert.equal(cleanDr, '10-18 Dec bad extra');
+
+  // extractCitiesFromCityFlowPayload merges cities + tripStops without duplicates
+  const extracted = E.extractCitiesFromCityFlowPayload({
+    cities: [{ name: 'New York', dateRange: '7-9 Dec', days: [{ stops: [{ lat: 40.7143, lng: -74.006 }] }] }],
+    tripStops: [
+      { name: 'New York', lat: 40.71, lon: -74.0, dateRange: '7-9 Dec' },
+      { name: 'Cusco', lat: -13.5319, lon: -71.967, tz: 'America/Lima', dateRange: '23-28 Jan' },
+    ],
+  });
+  assert.equal(extracted.length, 2);
+  assert.equal(extracted[1].name, 'Cusco');
+  assert.equal(extracted[1].dateRange, '23-28 Jan');
+});
+
+test('filters sentinel DEM elevation (-9999) to null', () => {
+  const times = makeHourlyTimes('2026-12-08T00', 12);
+  const json = {
+    timezone: 'America/Punta_Arenas',
+    elevation: -9999,
+    current: { time: '2026-12-08T06:00', temperature_2m: 9.0, weather_code: 2, is_day: 1 },
+    hourly: {
+      time: times,
+      temperature_2m_best_match: times.map(() => 9.0),
+      temperature_2m_ecmwf_ifs: times.map(() => 9.0),
+    },
+    daily: { time: ['2026-12-08'], temperature_2m_max_ecmwf_ifs: [12], temperature_2m_min_ecmwf_ifs: [4] },
+  };
+  const c = E.computeMultiModelConsensus(json, Date.parse('2026-12-08T06:00:00-03:00'));
+  assert.equal(c.elevationM, null);
+});
+
