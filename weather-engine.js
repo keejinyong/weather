@@ -274,7 +274,9 @@
     const val = convertTemp(c, unit);
     if (!isNum(val)) return '--';
     const d = isNum(decimals) ? decimals : 0;
-    return `${val.toFixed(d)}°`;
+    const txt = val.toFixed(d);
+    // Avoid "-0°" / "-0.0°" when a small negative value rounds to zero
+    return `${/^-0(\.0+)?$/.test(txt) ? txt.slice(1) : txt}°`;
   }
 
   function formatWind(kmh, unit) {
