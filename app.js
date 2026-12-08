@@ -9,18 +9,12 @@
   const CITIES_KEY = 'cityweather_cities_v1';
   const UNIT_KEY = 'cityweather_unit_v1';
   const CACHE_KEY = 'cityweather_cache_v1';
-  const CITYFLOW_CONFIG_KEY = 'cityflow_config_v1';
-  const CITYFLOW_CACHE_KEY = 'cityflow_cache_v1';
-  const CITYFLOW_BUNDLE_LOCAL_STORAGE = 'cityflow_bundle_local_v1';
-  const WEATHER_BUNDLE_KEY_STORAGE = 'cityweather_bundle_key_v1';
-  const WEATHER_BUNDLE_UPDATED_KEY = 'cityweather_bundle_updated_v1';
+  const TRIP_STOPS_UPDATED_KEY = 'cityweather_trip_stops_updated_v1';
   const CACHE_TTL_MS = 3 * 60 * 1000;
   const MODELS_PARAM = 'best_match,ecmwf_ifs,ecmwf_aifs025_single,icon_seamless,gfs_seamless';
 
   const DEFAULT_CITIES = [
-    { id: 'starter-sg', name: 'Singapore', lat: 1.3521, lon: 103.8198, tz: 'Asia/Singapore', country: 'Singapore', source: 'starter' },
-    { id: 'starter-tyo', name: 'Tokyo', lat: 35.6762, lon: 139.6503, tz: 'Asia/Tokyo', country: 'Japan', source: 'starter' },
-    { id: 'starter-sf', name: 'San Francisco', lat: 37.7749, lon: -122.4194, tz: 'America/Los_Angeles', country: 'United States', source: 'starter' },
+    { id: 'starter-ny', name: 'New York', lat: 40.713, lon: -73.9934, tz: 'America/New_York', country: 'United States', countryCode: 'US', dateRange: '7-9 Dec', source: 'starter' },
   ];
 
   const state = {
@@ -237,144 +231,6 @@
     }
   }
 
-  function safeHttpsUrl(raw) {
-    const s = String(raw || '').trim();
-    if (!s) return '';
-    try {
-      const u = new URL(s);
-      return u.protocol === 'https:' ? u.toString() : '';
-    } catch (_err) {
-      return '';
-    }
-  }
-
-  function base64ToBytes(b64) {
-    const bin = atob(String(b64 || ''));
-    const out = new Uint8Array(bin.length);
-    for (let i = 0; i < bin.length; i += 1) {
-      out[i] = bin.charCodeAt(i);
-    }
-    return out;
-  }
-
-  function base64UrlToBytes(b64u) {
-    let norm = String(b64u || '').trim().replace(/-/g, '+').replace(/_/g, '/');
-    if (!norm) {
-      throw new Error('Empty base64url passkey');
-    }
-    while (norm.length % 4) {
-      norm += '=';
-    }
-    return base64ToBytes(norm);
-  }
-
-  function isValidBundleKey(rawKey) {
-    try {
-      return base64UrlToBytes(rawKey).byteLength === 32;
-    } catch (_err) {
-      return false;
-    }
-  }
-
-  function loadWeatherBundleKey() {
-    try {
-      const k = (localStorage.getItem(WEATHER_BUNDLE_KEY_STORAGE) || '').trim();
-      return k && isValidBundleKey(k) ? k : '';
-    } catch (_err) {
-      return '';
-    }
-  }
-
-  function saveWeatherBundleKey(key) {
-    const cleaned = String(key || '').trim();
-    try {
-      if (cleaned) {
-        localStorage.setItem(WEATHER_BUNDLE_KEY_STORAGE, cleaned);
-      } else {
-        localStorage.removeItem(WEATHER_BUNDLE_KEY_STORAGE);
-        localStorage.removeItem(WEATHER_BUNDLE_UPDATED_KEY);
-      }
-    } catch (_err) {
-      // Ignore storage quota errors
-    }
-  }
-
-  function buildBundleMagicLink(bundleKey) {
-    const base = window.location.origin + window.location.pathname;
-    return `${base}#k=${encodeURIComponent(String(bundleKey || '').trim())}`;
-  }
-
-  async function decryptBundle(encObj, keyB64Url) {
-    if (!window.crypto || !window.crypto.subtle) {
-      throw new Error('Web Crypto requires HTTPS');
-    }
-    const rawKey = base64UrlToBytes(keyB64Url);
-    if (rawKey.byteLength !== 32) {
-      throw new Error('Passkey must decode to 32 bytes');
-    }
-    const iv = base64ToBytes(encObj.iv);
-    const ct = base64ToBytes(encObj.ct);
-    const cryptoKey = await window.crypto.subtle.importKey(
-      'raw',
-      rawKey,
-      { name: 'AES-GCM' },
-      false,
-      ['decrypt']
-    );
-    const plainBuf = await window.crypto.subtle.decrypt({ name: 'AES-GCM', iv }, cryptoKey, ct);
-    return JSON.parse(new TextDecoder().decode(plainBuf));
-  }
-
-  function saveCityFlowConfig(apiUrl, accessKey) {
-    try {
-      if (apiUrl) {
-        localStorage.setItem(
-          CITYFLOW_CONFIG_KEY,
-          JSON.stringify({ apiUrl, accessKey: String(accessKey || '') })
-        );
-      } else {
-        localStorage.removeItem(CITYFLOW_CONFIG_KEY);
-      }
-    } catch (_err) {
-      // Ignore storage quota errors
-    }
-  }
-
-  function checkPartnerHashAutoConnect() {
-    const hash = window.location.hash || '';
-    if (!hash || hash.length < 2) return false;
-    const params = new URLSearchParams(hash.slice(1));
-    const api = params.get('api');
-    const k = params.get('k') || '';
-    if (!api && !k) return false;
-
-    try {
-      history.replaceState(null, '', window.location.pathname + window.location.search);
-    } catch (_err) {
-      window.location.hash = '';
-    }
-
-    if (api) {
-      const cleanApi = safeHttpsUrl(api);
-      if (!cleanApi) {
-        showToast('Sheet link ignored: API URL must use https://');
-        return false;
-      }
-      saveCityFlowConfig(cleanApi, k);
-      return 'sheet';
-    }
-
-    if (k) {
-      if (!isValidBundleKey(k)) {
-        showToast('Trip unlock passkey is invalid');
-        return false;
-      }
-      saveWeatherBundleKey(k);
-      return 'bundle';
-    }
-    return false;
-  }
-
   function mergeReplacingStarters(existing, incoming) {
     if (!Array.isArray(incoming) || !incoming.length) return existing;
     const onlyStarters =
@@ -416,24 +272,6 @@
     } catch (_err) {
       // Ignore storage quota errors
     }
-  }
-
-  function readCityFlowStoredPayload() {
-    const live = safeJsonParse(localStorage.getItem(CITYFLOW_CACHE_KEY));
-    if (live && live.payload && Array.isArray(live.payload.cities) && live.payload.cities.length) {
-      return { payload: live.payload, isLive: true, savedAt: live.savedAt || null };
-    }
-    const unlocked = safeJsonParse(localStorage.getItem(CITYFLOW_BUNDLE_LOCAL_STORAGE));
-    if (unlocked && unlocked.payload && Array.isArray(unlocked.payload.cities) && unlocked.payload.cities.length) {
-      return { payload: unlocked.payload, isLive: true, savedAt: unlocked.baseUpdatedAt || null };
-    }
-    const cfg = safeJsonParse(localStorage.getItem(CITYFLOW_CONFIG_KEY));
-    return {
-      payload: null,
-      isLive: Boolean(cfg && cfg.apiUrl),
-      hasConfig: Boolean(cfg && cfg.apiUrl),
-      config: cfg || null,
-    };
   }
 
   async function queryOpenMeteoGeocode(query, countryCode) {
@@ -500,49 +338,50 @@
     return changed;
   }
 
-  async function syncEncryptedTripBundle(opts) {
+  async function syncPublicTripStops(opts) {
     const quiet = Boolean(opts && opts.quiet === true);
     const force = Boolean(opts && opts.force === true);
     const renderNow = Boolean(opts && opts.renderNow === true);
-    const key = loadWeatherBundleKey();
-    if (!key) return false;
+    const btn = document.getElementById('trip-reload-btn');
+    if (btn && force) btn.textContent = 'Reloading...';
 
     try {
-      const resp = await fetch('./trip.enc.json', { cache: 'no-cache' });
+      const resp = await fetch('./trip-stops.json', { cache: 'no-cache' });
       if (!resp.ok) {
         throw new Error(`HTTP ${resp.status}`);
       }
-      const enc = await resp.json();
-      if (!enc || enc.alg !== 'AES-GCM' || !enc.iv || !enc.ct) {
-        throw new Error('Encrypted itinerary bundle unavailable');
+      const data = await resp.json();
+      if (!data || !Array.isArray(data.tripStops) || !data.tripStops.length) {
+        throw new Error('trip-stops.json contains no stops');
       }
 
-      const bundleUpdated = String(enc.updatedAt || '');
-      const lastUpdated = localStorage.getItem(WEATHER_BUNDLE_UPDATED_KEY) || '';
+      const stopsUpdated = String(data.updatedAt || '');
+      const lastUpdated = localStorage.getItem(TRIP_STOPS_UPDATED_KEY) || '';
       const hasTripSaved = state.cities.some((c) => c.source === 'trip');
-      if (!force && bundleUpdated && bundleUpdated === lastUpdated && hasTripSaved) {
+      if (!force && stopsUpdated && stopsUpdated === lastUpdated && hasTripSaved) {
         return true;
       }
 
-      const decrypted = await decryptBundle(enc, key);
-      const extracted = E.extractCitiesFromCityFlowPayload(decrypted);
+      const extracted = E.extractCitiesFromCityFlowPayload(data);
       if (!extracted.length) {
-        throw new Error('Decrypted itinerary contains no stops');
+        throw new Error('trip-stops.json contains no valid stops');
       }
       await resolveMissingCityCoords(extracted);
       const valid = extracted.filter((c) => typeof c.lat === 'number' && typeof c.lon === 'number');
       if (!valid.length) {
-        throw new Error('Could not resolve itinerary coordinates');
+        throw new Error('Could not resolve trip stop coordinates');
       }
 
       state.cities = E.syncTripCities(state.cities, valid);
       persistCities();
-      if (bundleUpdated) {
-        try {
-          localStorage.setItem(WEATHER_BUNDLE_UPDATED_KEY, bundleUpdated);
-        } catch (_err) {
-          // Ignore storage quota errors
+      try {
+        if (stopsUpdated) {
+          localStorage.setItem(TRIP_STOPS_UPDATED_KEY, stopsUpdated);
         }
+        localStorage.removeItem('cityweather_bundle_key_v1');
+        localStorage.removeItem('cityweather_bundle_updated_v1');
+      } catch (_err) {
+        // Ignore storage quota errors
       }
 
       state.sharedMode = false;
@@ -552,7 +391,7 @@
       }
 
       if (!quiet) {
-        showToast(`Synced ${valid.length} itinerary stop(s)`);
+        showToast(`Loaded ${valid.length} trip stops`);
       }
       if (renderNow) {
         render();
@@ -562,98 +401,17 @@
       return true;
     } catch (err) {
       const msg = err && err.message ? String(err.message) : String(err);
-      if (err && (err.name === 'OperationError' || /passkey|32 bytes|decrypt/i.test(msg))) {
-        showToast('Wrong passkey or unreadable itinerary bundle');
-        return false;
-      }
       if (state.cities.some((c) => c.source === 'trip')) {
         if (!quiet) showToast('Offline: showing cached trip stops');
         return true;
       }
       if (!quiet) {
-        showToast(`Trip unlock failed: ${msg}`);
+        showToast(`Could not load trip stops: ${msg}`);
       }
       return false;
+    } finally {
+      if (btn && force) btn.textContent = 'Reload Trip Stops';
     }
-  }
-
-  async function importFromCityFlowCache(quiet) {
-    const cf = readCityFlowStoredPayload();
-    if (!cf.payload) {
-      return 0;
-    }
-    const extracted = E.extractCitiesFromCityFlowPayload(cf.payload);
-    if (!extracted.length) return 0;
-    await resolveMissingCityCoords(extracted);
-    const validExtracted = extracted.filter((c) => typeof c.lat === 'number' && typeof c.lon === 'number');
-    if (!validExtracted.length) return 0;
-    const before = state.cities.length;
-    state.cities = mergeReplacingStarters(state.cities, validExtracted);
-    persistCities();
-    if (!quiet) {
-      const added = Math.max(0, state.cities.length - before);
-      showToast(added ? `Imported ${added} City Flow city(ies)` : 'Synced cities from City Flow');
-    }
-    return validExtracted.length;
-  }
-
-  async function refreshFromLiveCityFlowSheet(opts) {
-    const quiet = Boolean(opts && opts.quiet === true);
-    const skipRender = Boolean(opts && opts.skipRender === true);
-    const cfg = safeJsonParse(localStorage.getItem(CITYFLOW_CONFIG_KEY));
-    if (cfg && cfg.apiUrl) {
-      const btn = document.getElementById('cf-import-btn');
-      if (btn) btn.textContent = 'Syncing...';
-      try {
-        const u = new URL(cfg.apiUrl);
-        u.searchParams.set('api', '1');
-        u.searchParams.set('k', cfg.accessKey || '');
-        const resp = await fetch(u.toString(), { method: 'GET', redirect: 'follow' });
-        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-        const data = await resp.json();
-        if (!data || !data.ok || !Array.isArray(data.cities)) {
-          throw new Error('Invalid City Flow response');
-        }
-        const extracted = E.extractCitiesFromCityFlowPayload(data);
-        await resolveMissingCityCoords(extracted);
-        const valid = extracted.filter((c) => typeof c.lat === 'number' && typeof c.lon === 'number');
-        state.cities = E.syncTripCities(state.cities, valid);
-        state.sharedMode = false;
-        state.activeIsGps = false;
-        state.activeIndex = 0;
-        persistCities();
-        if (!quiet) showToast(`Synced ${valid.length} live trip stop(s)`);
-        if (!skipRender) {
-          render();
-          renderCitiesModal();
-          loadActiveCityWeather(false);
-        }
-        return true;
-      } catch (err) {
-        if (!quiet) showToast(`Sheet sync failed: ${err.message || err}`);
-      } finally {
-        if (btn) btn.textContent = 'Import / Refresh';
-      }
-    }
-
-    const bundleOk = await syncEncryptedTripBundle({ quiet, renderNow: !skipRender });
-    if (bundleOk) {
-      if (!skipRender) {
-        render();
-        renderCitiesModal();
-      }
-      return true;
-    }
-
-    const count = await importFromCityFlowCache(quiet);
-    if (!count && !quiet) {
-      showToast('No itinerary synced yet. Unlock #k= bundle or connect your Sheet.');
-    }
-    if (!skipRender) {
-      render();
-      renderCitiesModal();
-    }
-    return count > 0;
   }
 
   function cityCacheKey(city) {
@@ -1689,44 +1447,13 @@
 
   function renderCitiesModal() {
     const statusEl = document.getElementById('cf-sync-status');
-    const cf = readCityFlowStoredPayload();
-    const cfg = safeJsonParse(localStorage.getItem(CITYFLOW_CONFIG_KEY));
-    const bundleKey = loadWeatherBundleKey();
-    const bundleKeyInput = document.getElementById('weather-bundle-key');
-    const bundleCopyBtn = document.getElementById('weather-bundle-copy-link-btn');
-    const bundleClearBtn = document.getElementById('weather-bundle-clear-btn');
-    if (bundleKeyInput && document.activeElement !== bundleKeyInput) {
-      bundleKeyInput.value = bundleKey || '';
-    }
-    if (bundleCopyBtn) bundleCopyBtn.classList.toggle('hidden', !bundleKey);
-    if (bundleClearBtn) bundleClearBtn.classList.toggle('hidden', !bundleKey);
-
-    const urlInput = document.getElementById('weather-cf-api-url');
-    const keyInput = document.getElementById('weather-cf-access-key');
-    const clearBtn = document.getElementById('weather-cf-clear-btn');
-    if (urlInput && document.activeElement !== urlInput) {
-      urlInput.value = cfg?.apiUrl || '';
-    }
-    if (keyInput && document.activeElement !== keyInput) {
-      keyInput.value = cfg?.accessKey || '';
-    }
-    if (clearBtn) {
-      clearBtn.classList.toggle('hidden', !Boolean(cfg && cfg.apiUrl));
-    }
-
     const syncedStops = state.cities.filter((c) => c.source === 'trip' || c.source === 'cityflow');
     const syncedCountries = new Set(syncedStops.map((c) => c.country).filter(Boolean));
-    if (bundleKey && syncedStops.length) {
+    if (syncedStops.length) {
       const countrySuffix = syncedCountries.size ? ` across ${syncedCountries.size} countries` : '';
-      statusEl.textContent = `Private itinerary synced (${syncedStops.length} stops${countrySuffix}).`;
-    } else if (cf.hasConfig) {
-      statusEl.textContent = 'Google Sheet URL saved. Tap Import / Refresh to pull stops live.';
-    } else if (cf.payload) {
-      statusEl.textContent = cf.isLive
-        ? `Connected City Flow itinerary ready (${cf.payload.cities.length} cities).`
-        : `Sample City Flow itinerary cached (${cf.payload.cities.length} cities).`;
+      statusEl.textContent = `${syncedStops.length} trip stops loaded${countrySuffix}.`;
     } else {
-      statusEl.textContent = 'Unlock your #k= private itinerary or connect your Google Sheet below.';
+      statusEl.textContent = 'Tap Reload Trip Stops to restore the bundled itinerary.';
     }
 
     const listEl = document.getElementById('saved-cities-list');
@@ -2084,68 +1811,8 @@
       const val = e.target.value;
       state.searchTimer = setTimeout(() => handleCitySearch(val), 280);
     });
-    document.getElementById('cf-import-btn').addEventListener('click', () => {
-      refreshFromLiveCityFlowSheet({ quiet: false });
-    });
-
-    document.getElementById('weather-bundle-form').addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const key = document.getElementById('weather-bundle-key').value.trim();
-      if (!isValidBundleKey(key)) {
-        showToast('Enter a valid 32-byte passkey or open your #k= link');
-        return;
-      }
-      saveWeatherBundleKey(key);
-      const ok = await syncEncryptedTripBundle({ quiet: false, force: true, renderNow: true });
-      if (ok) {
-        closeModal('cities-modal-backdrop');
-      }
-    });
-
-    document.getElementById('weather-bundle-copy-link-btn').addEventListener('click', async () => {
-      const k = loadWeatherBundleKey();
-      if (!k) {
-        showToast('Unlock with a passkey first');
-        return;
-      }
-      await copyToClipboard(buildBundleMagicLink(k), '1-tap private weather link copied');
-    });
-
-    document.getElementById('weather-bundle-clear-btn').addEventListener('click', () => {
-      saveWeatherBundleKey('');
-      state.cities = state.cities.filter((c) => c.source !== 'trip');
-      if (!state.cities.length) {
-        state.cities = DEFAULT_CITIES.map((c) => ({ ...c }));
-      }
-      persistCities();
-      state.activeIsGps = false;
-      state.activeIndex = 0;
-      render();
-      renderCitiesModal();
-      loadActiveCityWeather(false);
-      showToast('Locked private itinerary');
-    });
-
-    document.getElementById('weather-cf-form').addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const rawUrl = document.getElementById('weather-cf-api-url').value.trim();
-      const cleanUrl = safeHttpsUrl(rawUrl);
-      if (!cleanUrl) {
-        showToast('Web App URL must start with https://');
-        return;
-      }
-      const key = document.getElementById('weather-cf-access-key').value || '';
-      saveCityFlowConfig(cleanUrl, key);
-      const ok = await refreshFromLiveCityFlowSheet({ quiet: false });
-      if (ok) {
-        closeModal('cities-modal-backdrop');
-      }
-    });
-
-    document.getElementById('weather-cf-clear-btn').addEventListener('click', () => {
-      saveCityFlowConfig('', '');
-      renderCitiesModal();
-      showToast('Disconnected Google Sheet');
+    document.getElementById('trip-reload-btn').addEventListener('click', () => {
+      syncPublicTripStops({ quiet: false, force: true, renderNow: true });
     });
 
     // Compare modal
@@ -2229,7 +1896,6 @@
 
   async function init() {
     loadPersistedState();
-    const hashMode = checkPartnerHashAutoConnect();
     wireEvents();
     registerServiceWorker();
 
@@ -2253,20 +1919,7 @@
       return;
     }
 
-    const cfCfg = safeJsonParse(localStorage.getItem(CITYFLOW_CONFIG_KEY));
-    if (hashMode === 'bundle') {
-      await syncEncryptedTripBundle({ quiet: false, force: true, renderNow: false });
-    } else if (hashMode === 'sheet') {
-      await refreshFromLiveCityFlowSheet({ quiet: false, skipRender: true });
-    } else if (loadWeatherBundleKey()) {
-      await syncEncryptedTripBundle({ quiet: true, force: false, renderNow: false });
-    } else if (cfCfg && cfCfg.apiUrl) {
-      await refreshFromLiveCityFlowSheet({ quiet: true, skipRender: true });
-    }
-
-    if (!state.cities.some((c) => c.source === 'trip')) {
-      await importFromCityFlowCache(true);
-    }
+    await syncPublicTripStops({ quiet: true, force: false, renderNow: false });
 
     state.activeIsGps = false;
     state.activeIndex = 0;
