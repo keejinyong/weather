@@ -188,7 +188,7 @@
     <div class="modal-sheet">
       <div class="modal-handle"></div>
       <div class="modal-header">
-        <h2 id="cities-modal-title">Cities &amp; City Flow</h2>
+        <h2 id="cities-modal-title">Cities &amp; Trip Stops</h2>
         <button type="button" class="icon-btn modal-close-btn" id="close-cities-modal" aria-label="Close">✕</button>
       </div>
       <div class="modal-body">
@@ -200,46 +200,13 @@
 
         <div class="cf-sync-box" id="cf-sync-box">
           <div class="cf-sync-info">
-            <strong>City Flow Integration</strong>
-            <span id="cf-sync-status">Checking cached City Flow itinerary...</span>
+            <strong>Trip Stops</strong>
+            <span id="cf-sync-status">Loading trip stops...</span>
           </div>
           <div class="cf-sync-actions">
-            <button type="button" class="glass-btn dark-btn small-btn" id="cf-import-btn">Import / Refresh</button>
+            <button type="button" class="glass-btn dark-btn small-btn" id="trip-reload-btn">Reload Trip Stops</button>
             <a href="https://keejinyong.github.io/city-flow-app/" target="_blank" rel="noopener noreferrer" class="glass-btn dark-subtle small-btn">Open City Flow</a>
           </div>
-          <details class="cf-connect-details" id="weather-bundle-details">
-            <summary>Unlock Embedded Itinerary (#k= Magic Link)</summary>
-            <form class="cf-connect-body" id="weather-bundle-form" autocomplete="off">
-              <p class="cf-connect-note">Decrypts this app's embedded private trip bundle locally in browser storage. Passkeys are never committed or included in share links.</p>
-              <label class="cf-field">
-                <span>Trip Bundle Passkey</span>
-                <input type="password" id="weather-bundle-key" autocomplete="off" placeholder="Paste passkey or open #k= magic link once">
-              </label>
-              <div class="cf-sync-actions">
-                <button type="submit" class="glass-btn dark-btn small-btn" id="weather-bundle-unlock-btn">Unlock &amp; Sync</button>
-                <button type="button" class="glass-btn dark-subtle small-btn hidden" id="weather-bundle-copy-link-btn">Copy 1-Tap Link</button>
-                <button type="button" class="glass-btn dark-subtle small-btn hidden" id="weather-bundle-clear-btn">Lock / Clear</button>
-              </div>
-            </form>
-          </details>
-          <details class="cf-connect-details" id="cf-connect-details">
-            <summary>Connect Google Sheet directly (for Home Screen PWA)</summary>
-            <form class="cf-connect-body" id="weather-cf-form" autocomplete="off">
-              <p class="cf-connect-note">Saved only in this browser's localStorage. Never sent to GitHub or included in share links.</p>
-              <label class="cf-field">
-                <span>Apps Script Web App URL (https://)</span>
-                <input type="url" id="weather-cf-api-url" placeholder="https://script.google.com/macros/s/.../exec">
-              </label>
-              <label class="cf-field">
-                <span>Access Passcode (ACCESS_KEY)</span>
-                <input type="password" id="weather-cf-access-key" autocomplete="off" placeholder="Optional if empty on script">
-              </label>
-              <div class="cf-sync-actions">
-                <button type="submit" class="glass-btn dark-btn small-btn" id="weather-cf-save-btn">Save &amp; Sync Sheet</button>
-                <button type="button" class="glass-btn dark-subtle small-btn hidden" id="weather-cf-clear-btn">Disconnect</button>
-              </div>
-            </form>
-          </details>
         </div>
 
         <div class="saved-section">
@@ -274,7 +241,7 @@
       </div>
       <div class="modal-body">
         <div class="privacy-box">
-          Shared links only encode city names, coordinates, active selection, optional date, and °C/°F unit. Your private City Flow Google Sheet URL and passcode are never included.
+          Shared links encode city names, coordinates, active selection, optional date, and °C/°F unit.
         </div>
 
         <div class="share-scope-row">

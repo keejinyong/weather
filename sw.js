@@ -1,10 +1,11 @@
-const CACHE_NAME = 'live-weather-shell-v3';
+const CACHE_NAME = 'live-weather-shell-v4';
 const SHELL_ASSETS = [
   './',
   './index.html',
   './styles.css',
   './weather-engine.js',
   './app.js',
+  './trip-stops.json',
   './manifest.webmanifest',
   './icon.svg',
   './icon-192.png',
