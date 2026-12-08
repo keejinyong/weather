@@ -1,6 +1,6 @@
 # Live Weather PWA
 
-A standalone, keyless, shareable iOS Weather PWA published at `https://keejinyong.github.io/weather/`, focused on live forecast accuracy for current local date, GPS location, and bundled trip stops in `trip-stops.json`.
+A standalone, keyless, shareable iOS Weather PWA published on GitHub Pages, focused on live forecast accuracy for current local date, GPS location, and bundled trip stops in `trip-stops.json`.
 
 ## Features
 
@@ -12,7 +12,7 @@ A standalone, keyless, shareable iOS Weather PWA published at `https://keejinyon
 
 ## Setup (iPhone / iPad)
 
-1. Open `https://keejinyong.github.io/weather/` in Safari.
+1. Open the app's GitHub Pages URL in Safari.
 2. Tap **Share -> Add to Home Screen** to install as a standalone app. All stops from `trip-stops.json` load automatically.
 3. Tap **Here Now** to use current GPS location or **+ Cities** to search and pin extra cities worldwide.
 
