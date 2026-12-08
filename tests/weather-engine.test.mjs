@@ -508,4 +508,89 @@ test('bundled trip-stops.json contains valid geocoded stops with dates and syncs
   assert.equal(synced[23].source, 'manual');
 });
 
+test('buildLayeringAdvice adapts across Patagonia gales, Atacama swings/altitude, and tropical heat', () => {
+  // 1. Patagonia gale + rain
+  const patagonia = E.buildLayeringAdvice({
+    hero: {
+      isToday: true,
+      primaryTempC: 8,
+      feelsLikeC: 3.5,
+      hiTempC: 11,
+      loTempC: 4,
+      precipProb: 70,
+      precipMm: 9.2,
+      daySummary: { precipProb: 70, precipMm: 9.2, windMaxKmh: 44, uvIndexMax: 5, weatherCode: 63 },
+      airQuality: { uvIndex: 4 },
+    },
+    consensus: {
+      elevationM: 220,
+      now: { hourIndex: 0, windKmh: 38, windGustsKmh: 58, weatherCode: 63 },
+      hourly: [],
+    },
+    station: null,
+    unit: 'c',
+  });
+  assert.equal(patagonia.badge, 'Wind & rain shell');
+  assert.deepEqual(patagonia.layers.map((l) => l.slot), ['Base', 'Mid', 'Shell']);
+  assert.match(patagonia.layers[2].item, /Waterproof hardshell/i);
+  assert.ok(patagonia.chips.some((c) => /Beanie/i.test(c.label)));
+  assert.ok(patagonia.chips.some((c) => /Waterproof footwear/i.test(c.label)));
+
+  // 2. High-altitude big diurnal swing (Uyuni / Atacama)
+  const altiplano = E.buildLayeringAdvice({
+    hero: {
+      isToday: false,
+      date: '2027-01-15',
+      primaryTempC: 21,
+      hiTempC: 21,
+      loTempC: 2,
+      precipProb: 10,
+      precipMm: 0,
+      daySummary: { precipProb: 10, precipMm: 0, windMaxKmh: 18, uvIndexMax: 12, weatherCode: 0 },
+      airQuality: { uvIndex: 12 },
+    },
+    consensus: {
+      elevationM: 3656,
+      now: { hourIndex: 0 },
+      hourly: [
+        { date: '2027-01-15', feelsLikeC: 1, windKmh: 10, precipProb: 5, weatherCode: 0 },
+        { date: '2027-01-15', feelsLikeC: 20, windKmh: 16, precipProb: 5, weatherCode: 0 },
+      ],
+    },
+    station: null,
+    unit: 'c',
+  });
+  assert.equal(altiplano.badge, 'Peelable layers');
+  assert.match(altiplano.layers[0].item, /pack thermal base/i);
+  assert.equal(altiplano.layers.length, 2); // No unnecessary rain/wind shell on calm dry day
+  assert.ok(altiplano.chips.some((c) => /19°C day-night swing/.test(c.label)));
+  assert.ok(altiplano.chips.some((c) => /SPF 50.*UV 12/.test(c.label)));
+  assert.ok(altiplano.chips.some((c) => /High altitude \(3656m\)/.test(c.label)));
+
+  // 3. Hot & humid tropical day
+  const tropical = E.buildLayeringAdvice({
+    hero: {
+      isToday: true,
+      primaryTempC: 31,
+      feelsLikeC: 36,
+      hiTempC: 32,
+      loTempC: 26,
+      precipProb: 15,
+      precipMm: 0,
+      daySummary: { precipProb: 15, precipMm: 0, windMaxKmh: 12, uvIndexMax: 9, weatherCode: 1 },
+      airQuality: { uvIndex: 9 },
+    },
+    consensus: {
+      elevationM: 15,
+      now: { hourIndex: 0, windKmh: 10, windGustsKmh: 16, dewPointC: 24, weatherCode: 1 },
+      hourly: [],
+    },
+    station: null,
+    unit: 'c',
+  });
+  assert.equal(tropical.badge, 'Light & breathable');
+  assert.deepEqual(tropical.layers.map((l) => l.slot), ['Base']);
+  assert.ok(tropical.chips.some((c) => /Humid/i.test(c.label)));
+});
+
 
