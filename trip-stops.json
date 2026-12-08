@@ -1,0 +1,216 @@
+{
+  "v": 1,
+  "source": "3-month-trip-calendar",
+  "updatedAt": "2026-12-08T10:46:57Z",
+  "tripStops": [
+    {
+      "name": "New York",
+      "dateRange": "7-9 Dec",
+      "country": "United States",
+      "countryCode": "US",
+      "lat": 40.713,
+      "lon": -73.9934,
+      "tz": "America/New_York"
+    },
+    {
+      "name": "Puerto Natales",
+      "dateRange": "10-18 Dec",
+      "country": "Chile",
+      "countryCode": "CL",
+      "lat": -51.7299,
+      "lon": -72.506,
+      "tz": "America/Punta_Arenas"
+    },
+    {
+      "name": "Torres del Paine",
+      "dateRange": "10-18 Dec",
+      "country": "Chile",
+      "countryCode": "CL",
+      "lat": -51.0389,
+      "lon": -73.1244,
+      "tz": "America/Punta_Arenas"
+    },
+    {
+      "name": "Punta Arenas",
+      "dateRange": "10-18 Dec",
+      "country": "Chile",
+      "countryCode": "CL",
+      "lat": -53.1628,
+      "lon": -70.9092,
+      "tz": "America/Punta_Arenas"
+    },
+    {
+      "name": "El Calafate",
+      "dateRange": "19-21 Dec",
+      "country": "Argentina",
+      "countryCode": "AR",
+      "lat": -50.3407,
+      "lon": -72.2768,
+      "tz": "America/Argentina/Rio_Gallegos"
+    },
+    {
+      "name": "El Chaltén",
+      "dateRange": "21-25 Dec",
+      "country": "Argentina",
+      "countryCode": "AR",
+      "lat": -49.3299,
+      "lon": -72.886,
+      "tz": "America/Argentina/Rio_Gallegos"
+    },
+    {
+      "name": "Ushuaia",
+      "dateRange": "25-29 Dec",
+      "country": "Argentina",
+      "countryCode": "AR",
+      "lat": -54.8108,
+      "lon": -68.3159,
+      "tz": "America/Argentina/Ushuaia"
+    },
+    {
+      "name": "Buenos Aires",
+      "dateRange": "29 Dec-5 Jan",
+      "country": "Argentina",
+      "countryCode": "AR",
+      "lat": -34.6131,
+      "lon": -58.3772,
+      "tz": "America/Argentina/Buenos_Aires"
+    },
+    {
+      "name": "Santiago",
+      "dateRange": "5-9 Jan",
+      "country": "Chile",
+      "countryCode": "CL",
+      "lat": -33.4569,
+      "lon": -70.6483,
+      "tz": "America/Santiago"
+    },
+    {
+      "name": "San Pedro de Atacama",
+      "dateRange": "9-14 Jan",
+      "country": "Chile",
+      "countryCode": "CL",
+      "lat": -22.9111,
+      "lon": -68.2011,
+      "tz": "America/Santiago"
+    },
+    {
+      "name": "Uyuni",
+      "dateRange": "14-17 Jan",
+      "country": "Bolivia",
+      "countryCode": "BO",
+      "lat": -20.4597,
+      "lon": -66.825,
+      "tz": "America/La_Paz"
+    },
+    {
+      "name": "La Paz",
+      "dateRange": "17-19 Jan",
+      "country": "Bolivia",
+      "countryCode": "BO",
+      "lat": -16.5,
+      "lon": -68.15,
+      "tz": "America/La_Paz"
+    },
+    {
+      "name": "Sacred Valley",
+      "dateRange": "19-23 Jan",
+      "country": "Peru",
+      "countryCode": "PE",
+      "fallbackQuery": "Urubamba",
+      "lat": -13.3047,
+      "lon": -72.1158,
+      "tz": "America/Lima"
+    },
+    {
+      "name": "Machu Picchu",
+      "dateRange": "19-23 Jan",
+      "country": "Peru",
+      "countryCode": "PE",
+      "lat": -13.1661,
+      "lon": -72.4983,
+      "tz": "America/Lima"
+    },
+    {
+      "name": "Cusco",
+      "dateRange": "23-28 Jan",
+      "country": "Peru",
+      "countryCode": "PE",
+      "fallbackQuery": "Palccoyo",
+      "lat": -13.5319,
+      "lon": -71.967,
+      "tz": "America/Lima"
+    },
+    {
+      "name": "Lima",
+      "dateRange": "28 Jan-3 Feb",
+      "country": "Peru",
+      "countryCode": "PE",
+      "lat": -12.0432,
+      "lon": -77.0282,
+      "tz": "America/Lima"
+    },
+    {
+      "name": "Mexico City",
+      "dateRange": "3-9 Feb",
+      "country": "Mexico",
+      "countryCode": "MX",
+      "lat": 19.4285,
+      "lon": -99.1277,
+      "tz": "America/Mexico_City"
+    },
+    {
+      "name": "Oaxaca",
+      "dateRange": "9-16 Feb",
+      "country": "Mexico",
+      "countryCode": "MX",
+      "lat": 17.0602,
+      "lon": -96.7254,
+      "tz": "America/Mexico_City"
+    },
+    {
+      "name": "Arusha",
+      "dateRange": "18-20 Feb",
+      "country": "Tanzania",
+      "countryCode": "TZ",
+      "lat": -3.25,
+      "lon": 36.75,
+      "tz": "Africa/Dar_es_Salaam"
+    },
+    {
+      "name": "Serengeti",
+      "dateRange": "20-28 Feb",
+      "country": "Tanzania",
+      "countryCode": "TZ",
+      "lat": -2.3333,
+      "lon": 34.8333,
+      "tz": "Africa/Dar_es_Salaam"
+    },
+    {
+      "name": "Ngorongoro",
+      "dateRange": "20-28 Feb",
+      "country": "Tanzania",
+      "countryCode": "TZ",
+      "lat": -3.2397,
+      "lon": 35.4875,
+      "tz": "Africa/Dar_es_Salaam"
+    },
+    {
+      "name": "Cape Town",
+      "dateRange": "1-6 Mar",
+      "country": "South Africa",
+      "countryCode": "ZA",
+      "lat": -33.9258,
+      "lon": 18.4232,
+      "tz": "Africa/Johannesburg"
+    },
+    {
+      "name": "Stellenbosch",
+      "dateRange": "6-10 Mar",
+      "country": "South Africa",
+      "countryCode": "ZA",
+      "lat": -33.9346,
+      "lon": 18.8668,
+      "tz": "Africa/Johannesburg"
+    }
+  ]
+}
