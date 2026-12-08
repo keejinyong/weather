@@ -234,9 +234,64 @@
     }
   }
 
+  function safeHttpsUrl(raw) {
+    const s = String(raw || '').trim();
+    if (!s) return '';
+    try {
+      const u = new URL(s);
+      return u.protocol === 'https:' ? u.toString() : '';
+    } catch (_err) {
+      return '';
+    }
+  }
+
+  function saveCityFlowConfig(apiUrl, accessKey) {
+    try {
+      if (apiUrl) {
+        localStorage.setItem(
+          CITYFLOW_CONFIG_KEY,
+          JSON.stringify({ apiUrl, accessKey: String(accessKey || '') })
+        );
+      } else {
+        localStorage.removeItem(CITYFLOW_CONFIG_KEY);
+      }
+    } catch (_err) {
+      // Ignore storage quota errors
+    }
+  }
+
+  function checkPartnerHashAutoConnect() {
+    const hash = window.location.hash || '';
+    if (!hash || hash.length < 2) return false;
+    const params = new URLSearchParams(hash.slice(1));
+    const api = params.get('api');
+    const k = params.get('k') || '';
+    if (!api) return false;
+    const cleanApi = safeHttpsUrl(api);
+    try {
+      history.replaceState(null, '', window.location.pathname + window.location.search);
+    } catch (_err) {
+      window.location.hash = '';
+    }
+    if (!cleanApi) {
+      showToast('Sheet link ignored: API URL must use https://');
+      return false;
+    }
+    saveCityFlowConfig(cleanApi, k);
+    return true;
+  }
+
+  function mergeReplacingStarters(existing, incoming) {
+    if (!Array.isArray(incoming) || !incoming.length) return existing;
+    const onlyStarters =
+      Array.isArray(existing) && existing.length > 0 && existing.every((c) => c.source === 'starter');
+    const base = onlyStarters ? [] : existing;
+    return E.mergeCityLists(base, incoming);
+  }
+
   function persistCities() {
     try {
-      localStorage.setItem(CITIES_KEY, JSON.stringify(state.cities.slice(0, 12)));
+      localStorage.setItem(CITIES_KEY, JSON.stringify(state.cities.slice(0, E.MAX_CITIES || 30)));
     } catch (_err) {
       // Ignore storage quota errors
     }
@@ -245,7 +300,7 @@
   function persistCache() {
     try {
       const byKey = {};
-      const entries = Array.from(state.weatherByKey.entries()).slice(-16);
+      const entries = Array.from(state.weatherByKey.entries()).slice(-32);
       for (const [k, v] of entries) {
         byKey[k] = {
           fetchedAt: v.fetchedAt,
@@ -275,7 +330,12 @@
       return { payload: live.payload, isLive: true, savedAt: live.savedAt || null };
     }
     const cfg = safeJsonParse(localStorage.getItem(CITYFLOW_CONFIG_KEY));
-    return { payload: null, isLive: Boolean(cfg && cfg.apiUrl), hasConfig: Boolean(cfg && cfg.apiUrl) };
+    return {
+      payload: null,
+      isLive: Boolean(cfg && cfg.apiUrl),
+      hasConfig: Boolean(cfg && cfg.apiUrl),
+      config: cfg || null,
+    };
   }
 
   async function geocodeCityName(name) {
@@ -327,11 +387,11 @@
     const validExtracted = extracted.filter((c) => typeof c.lat === 'number' && typeof c.lon === 'number');
     if (!validExtracted.length) return 0;
     const before = state.cities.length;
-    state.cities = E.mergeCityLists(state.cities, validExtracted);
+    state.cities = mergeReplacingStarters(state.cities, validExtracted);
     persistCities();
     if (!quiet) {
       const added = Math.max(0, state.cities.length - before);
-      showToast(added ? `Imported ${added} new City Flow city(ies)` : 'Synced cities from City Flow');
+      showToast(added ? `Imported ${added} City Flow city(ies)` : 'Synced cities from City Flow');
     }
     return validExtracted.length;
   }
@@ -354,13 +414,16 @@
         const extracted = E.extractCitiesFromCityFlowPayload(data);
         await resolveMissingCityCoords(extracted);
         const valid = extracted.filter((c) => typeof c.lat === 'number' && typeof c.lon === 'number');
-        state.cities = E.mergeCityLists(state.cities, valid);
+        state.cities = mergeReplacingStarters(state.cities, valid);
+        state.sharedMode = false;
+        state.activeIsGps = false;
+        state.activeIndex = 0;
         persistCities();
         showToast(`Synced ${valid.length} City Flow city(ies)`);
         render();
         renderCitiesModal();
         loadActiveCityWeather(false);
-        return;
+        return true;
       } catch (err) {
         showToast(`Sheet sync failed: ${err.message || err}`);
       } finally {
@@ -370,10 +433,11 @@
 
     const count = await importFromCityFlowCache(false);
     if (!count) {
-      showToast('No City Flow itinerary cached yet. Open City Flow first.');
+      showToast('No City Flow itinerary cached yet. Open City Flow or paste your Sheet URL.');
     }
     render();
     renderCitiesModal();
+    return count > 0;
   }
 
   function cityCacheKey(city) {
@@ -761,6 +825,10 @@
   function renderBanners(entry) {
     const sharedBanner = document.getElementById('shared-banner');
     sharedBanner.classList.toggle('hidden', !state.sharedMode);
+    if (state.sharedMode) {
+      const n = state.sharedCities.length;
+      document.getElementById('save-shared-btn').textContent = n === 1 ? 'Save City' : `Save ${n} Cities`;
+    }
 
     const gpsBanner = document.getElementById('gps-banner');
     const showGpsPrompt =
@@ -1406,6 +1474,20 @@
   function renderCitiesModal() {
     const statusEl = document.getElementById('cf-sync-status');
     const cf = readCityFlowStoredPayload();
+    const cfg = safeJsonParse(localStorage.getItem(CITYFLOW_CONFIG_KEY));
+    const urlInput = document.getElementById('weather-cf-api-url');
+    const keyInput = document.getElementById('weather-cf-access-key');
+    const clearBtn = document.getElementById('weather-cf-clear-btn');
+    if (urlInput && document.activeElement !== urlInput) {
+      urlInput.value = cfg?.apiUrl || '';
+    }
+    if (keyInput && document.activeElement !== keyInput) {
+      keyInput.value = cfg?.accessKey || '';
+    }
+    if (clearBtn) {
+      clearBtn.classList.toggle('hidden', !Boolean(cfg && cfg.apiUrl));
+    }
+
     if (cf.payload) {
       statusEl.textContent = cf.isLive
         ? `Connected City Flow itinerary ready (${cf.payload.cities.length} cities).`
@@ -1413,7 +1495,7 @@
     } else if (cf.hasConfig) {
       statusEl.textContent = 'Google Sheet URL saved. Tap Import / Refresh to pull cities live.';
     } else {
-      statusEl.textContent = 'Open City Flow once or connect your Google Sheet to sync trip cities automatically.';
+      statusEl.textContent = 'Open City Flow once or connect your Google Sheet below to sync trip stops.';
     }
 
     const listEl = document.getElementById('saved-cities-list');
@@ -1428,7 +1510,12 @@
       const li = el('li', 'saved-city-row');
       const main = el('div', 'saved-city-main');
       main.appendChild(el('span', 'saved-city-name', city.name));
-      const meta = [city.country, city.source === 'cityflow' ? 'City Flow' : null, `${city.lat.toFixed(2)}, ${city.lon.toFixed(2)}`]
+      const meta = [
+        city.dateRange || null,
+        city.country || null,
+        city.source === 'cityflow' ? 'City Flow' : city.source === 'trip' ? 'Trip' : null,
+        `${city.lat.toFixed(2)}, ${city.lon.toFixed(2)}`,
+      ]
         .filter(Boolean)
         .join(' · ');
       main.appendChild(el('span', 'saved-city-meta', meta));
@@ -1558,6 +1645,9 @@
 
       const left = el('div', 'compare-left');
       left.appendChild(el('span', 'compare-city', isGps ? `Here · ${city.name}` : city.name));
+      if (city.dateRange) {
+        left.appendChild(el('span', 'compare-dates', city.dateRange));
+      }
       const tz = entry?.consensus?.timezone || city.tz || 'UTC';
       const clockStr = E.formatLocalTimeOnly(tz, Date.now());
       const condLabel = entry?.consensus
@@ -1594,12 +1684,15 @@
   async function openCompareModal() {
     renderCompareModal();
     openModal('compare-modal-backdrop');
-    // Fetch any uncached cities smoothly in the background so Compare stays accurate
-    const list = activeCityList();
-    await Promise.allSettled(
-      list.slice(0, 8).map((c) => loadCityWeather(c, false).catch(() => null))
-    );
-    renderCompareModal();
+    // Fetch uncached cities in gentle batches of 4 so 20+ trip stops load without burst throttling
+    const list = activeCityList().slice(0, E.MAX_CITIES || 30);
+    for (let i = 0; i < list.length; i += 4) {
+      const batch = list.slice(i, i + 4);
+      await Promise.allSettled(
+        batch.map((c) => loadCityWeather(c, false).catch(() => null))
+      );
+      renderCompareModal();
+    }
   }
 
   function buildCurrentShareUrl() {
@@ -1714,18 +1807,21 @@
     document.getElementById('pick-city-fallback-btn').addEventListener('click', openCitiesModal);
 
     document.getElementById('save-shared-btn').addEventListener('click', () => {
-      state.cities = E.mergeCityLists(state.cities, state.sharedCities);
+      const incoming = state.sharedCities.map((c) => ({ ...c, source: 'trip' }));
+      state.cities = mergeReplacingStarters(state.cities, incoming);
       persistCities();
       state.sharedMode = false;
       state.activeIsGps = false;
-      state.activeIndex = 0;
+      if (state.activeIndex >= state.cities.length) {
+        state.activeIndex = 0;
+      }
       try {
         history.replaceState(null, '', window.location.pathname);
       } catch (_err) {
         // Ignore history restriction
       }
       render();
-      showToast('Saved shared cities to your device');
+      showToast(`Saved ${incoming.length} city(ies) to your device`);
     });
 
     document.getElementById('dismiss-shared-btn').addEventListener('click', () => {
@@ -1752,6 +1848,27 @@
       state.searchTimer = setTimeout(() => handleCitySearch(val), 280);
     });
     document.getElementById('cf-import-btn').addEventListener('click', refreshFromLiveCityFlowSheet);
+
+    document.getElementById('weather-cf-save-btn').addEventListener('click', async () => {
+      const rawUrl = document.getElementById('weather-cf-api-url').value.trim();
+      const cleanUrl = safeHttpsUrl(rawUrl);
+      if (!cleanUrl) {
+        showToast('Web App URL must start with https://');
+        return;
+      }
+      const key = document.getElementById('weather-cf-access-key').value || '';
+      saveCityFlowConfig(cleanUrl, key);
+      const ok = await refreshFromLiveCityFlowSheet();
+      if (ok) {
+        closeModal('cities-modal-backdrop');
+      }
+    });
+
+    document.getElementById('weather-cf-clear-btn').addEventListener('click', () => {
+      saveCityFlowConfig('', '');
+      renderCitiesModal();
+      showToast('Disconnected Google Sheet');
+    });
 
     // Compare modal
     document.getElementById('compare-btn').addEventListener('click', openCompareModal);
@@ -1834,6 +1951,7 @@
 
   async function init() {
     loadPersistedState();
+    const hashConnected = checkPartnerHashAutoConnect();
     wireEvents();
     registerServiceWorker();
 
@@ -1853,6 +1971,11 @@
         await loadActiveCityWeather(false);
       }
       return;
+    }
+
+    if (hashConnected) {
+      const synced = await refreshFromLiveCityFlowSheet();
+      if (synced) return;
     }
 
     // Standard launch: import City Flow cities if available, else seed starter cities
