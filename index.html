@@ -207,9 +207,24 @@
             <button type="button" class="glass-btn dark-btn small-btn" id="cf-import-btn">Import / Refresh</button>
             <a href="https://keejinyong.github.io/city-flow-app/" target="_blank" rel="noopener noreferrer" class="glass-btn dark-subtle small-btn">Open City Flow</a>
           </div>
+          <details class="cf-connect-details" id="weather-bundle-details">
+            <summary>Unlock Embedded Itinerary (#k= Magic Link)</summary>
+            <form class="cf-connect-body" id="weather-bundle-form" autocomplete="off">
+              <p class="cf-connect-note">Decrypts this app's embedded private trip bundle locally in browser storage. Passkeys are never committed or included in share links.</p>
+              <label class="cf-field">
+                <span>Trip Bundle Passkey</span>
+                <input type="password" id="weather-bundle-key" autocomplete="off" placeholder="Paste passkey or open #k= magic link once">
+              </label>
+              <div class="cf-sync-actions">
+                <button type="submit" class="glass-btn dark-btn small-btn" id="weather-bundle-unlock-btn">Unlock &amp; Sync</button>
+                <button type="button" class="glass-btn dark-subtle small-btn hidden" id="weather-bundle-copy-link-btn">Copy 1-Tap Link</button>
+                <button type="button" class="glass-btn dark-subtle small-btn hidden" id="weather-bundle-clear-btn">Lock / Clear</button>
+              </div>
+            </form>
+          </details>
           <details class="cf-connect-details" id="cf-connect-details">
             <summary>Connect Google Sheet directly (for Home Screen PWA)</summary>
-            <div class="cf-connect-body">
+            <form class="cf-connect-body" id="weather-cf-form" autocomplete="off">
               <p class="cf-connect-note">Saved only in this browser's localStorage. Never sent to GitHub or included in share links.</p>
               <label class="cf-field">
                 <span>Apps Script Web App URL (https://)</span>
@@ -220,10 +235,10 @@
                 <input type="password" id="weather-cf-access-key" autocomplete="off" placeholder="Optional if empty on script">
               </label>
               <div class="cf-sync-actions">
-                <button type="button" class="glass-btn dark-btn small-btn" id="weather-cf-save-btn">Save &amp; Sync Sheet</button>
+                <button type="submit" class="glass-btn dark-btn small-btn" id="weather-cf-save-btn">Save &amp; Sync Sheet</button>
                 <button type="button" class="glass-btn dark-subtle small-btn hidden" id="weather-cf-clear-btn">Disconnect</button>
               </div>
-            </div>
+            </form>
           </details>
         </div>
 

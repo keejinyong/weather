@@ -437,3 +437,42 @@ test('filters sentinel DEM elevation (-9999) to null', () => {
   assert.equal(c.elevationM, null);
 });
 
+test('preserves country metadata, rejects null coords, and syncTripCities drops stale stops while keeping manual pins', () => {
+  const extracted = E.extractCitiesFromCityFlowPayload({
+    cities: [{ name: 'New York', dateRange: '7-9 Dec', days: [{ stops: [{ lat: 40.7143, lng: -74.006 }] }] }],
+    tripStops: [
+      { name: 'New York', country: 'United States', countryCode: 'US', dateRange: '7-9 Dec', lat: null, lon: null },
+      { name: 'La Paz', country: 'Bolivia', countryCode: 'BO', dateRange: '17-19 Jan', lat: -16.5, lon: -68.15 },
+      { name: 'Sacred Valley', country: 'Peru', countryCode: 'PE', dateRange: '19-23 Jan', fallbackQuery: 'Urubamba' },
+    ],
+  });
+  assert.equal(extracted.length, 3);
+  assert.equal(extracted[0].country, 'United States');
+  assert.equal(extracted[0].countryCode, 'US');
+  assert.equal(extracted[0].lat, 40.7143);
+  assert.equal(extracted[2].lat, null);
+  assert.equal(extracted[2].needsGeocode, true);
+  assert.equal(extracted[2].fallbackQuery, 'Urubamba');
+
+  const synced = E.syncTripCities(
+    [
+      { id: 'starter-sg', name: 'Singapore', lat: 1.35, lon: 103.82, source: 'starter' },
+      { id: 'trip-rome', name: 'Rome', lat: 41.9, lon: 12.49, source: 'trip' },
+      { id: 'manual-kyoto', name: 'Kyoto', lat: 35.01, lon: 135.76, source: 'manual' },
+    ],
+    [
+      { name: 'New York', lat: 40.7143, lon: -74.006, country: 'United States', countryCode: 'US', dateRange: '7-9 Dec' },
+      { name: 'La Paz', lat: -16.5, lon: -68.15, country: 'Bolivia', countryCode: 'BO', dateRange: '17-19 Jan' },
+    ]
+  );
+  assert.deepEqual(
+    synced.map((c) => [c.name, c.source]),
+    [
+      ['New York', 'trip'],
+      ['La Paz', 'trip'],
+      ['Kyoto', 'manual'],
+    ]
+  );
+});
+
+
