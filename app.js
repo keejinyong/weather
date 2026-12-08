@@ -845,7 +845,6 @@
     const metaEl = document.getElementById('hero-meta');
     const iconEl = document.getElementById('hero-icon');
     const sensorLine = document.getElementById('sensor-line');
-    const consensusLine = document.getElementById('consensus-line');
 
     if (!city) {
       cityEl.textContent = 'Select a City';
@@ -861,8 +860,8 @@
     if (city.locality) subParts.push(city.locality);
     if (city.dateRange) subParts.push(city.dateRange);
     if (city.country && city.country !== city.name) subParts.push(city.country);
-    if (isNum(entry?.consensus?.elevationM)) {
-      subParts.push(`${entry.consensus.elevationM}m elev`);
+    if (isNum(entry?.consensus?.elevationM) && entry.consensus.elevationM >= 500) {
+      subParts.push(`${entry.consensus.elevationM}m`);
     }
     subEl.textContent = subParts.join(' · ') || `${city.lat.toFixed(2)}, ${city.lon.toFixed(2)}`;
 
@@ -875,7 +874,6 @@
       metaEl.textContent = '';
       stNoteEl.classList.add('hidden');
       sensorLine.classList.add('hidden');
-      consensusLine.textContent = 'Contacting Open-Meteo and regional weather stations...';
       return null;
     }
 
@@ -905,7 +903,7 @@
       } else {
         stNoteEl.classList.add('hidden');
       }
-      metaEl.textContent = `Feels ${E.formatTemp(hero.feelsLikeC, state.unit, 1)} · H ${E.formatTemp(hero.hiTempC, state.unit, 0)} · L ${E.formatTemp(hero.loTempC, state.unit, 0)}`;
+      metaEl.textContent = `Feels ${E.formatTemp(hero.feelsLikeC, state.unit, 0)} · H ${E.formatTemp(hero.hiTempC, state.unit, 0)} · L ${E.formatTemp(hero.loTempC, state.unit, 0)}`;
 
       clearNode(sensorLine);
       sensorLine.classList.remove('hidden');
@@ -919,53 +917,22 @@
           el('span', 'acc-delta', `(${sign}${deltaVal.toFixed(1)}${unitLabel} vs model)`)
         );
       }
-
-      clearNode(consensusLine);
-      consensusLine.appendChild(el('span', 'acc-tag', 'Models'));
-      consensusLine.appendChild(
-        el(
-          'span',
-          '',
-          `Consensus ${E.formatTemp(hero.consensusTempC, state.unit, 1)} · ±${(state.unit === 'f' ? hero.spreadC * 1.8 : hero.spreadC).toFixed(1)}° (${hero.confidence} agreement)`
-        )
-      );
     } else if (hero.sourceMode === 'consensus') {
-      sourcePill.textContent = 'Multi-Model';
+      sourcePill.textContent = 'Live';
       sourcePill.className = 'source-pill';
       tempEl.textContent = E.formatTemp(hero.primaryTempC, state.unit, 1);
       condEl.textContent = hero.condition.label;
       stNoteEl.classList.add('hidden');
-      metaEl.textContent = `Feels ${E.formatTemp(hero.feelsLikeC, state.unit, 1)} · H ${E.formatTemp(hero.hiTempC, state.unit, 0)} · L ${E.formatTemp(hero.loTempC, state.unit, 0)}`;
+      metaEl.textContent = `Feels ${E.formatTemp(hero.feelsLikeC, state.unit, 0)} · H ${E.formatTemp(hero.hiTempC, state.unit, 0)} · L ${E.formatTemp(hero.loTempC, state.unit, 0)}`;
       sensorLine.classList.add('hidden');
-
-      clearNode(consensusLine);
-      consensusLine.appendChild(el('span', 'acc-tag', 'Consensus'));
-      consensusLine.appendChild(
-        el(
-          'span',
-          '',
-          `Weighted model mean ${E.formatTemp(hero.consensusTempC, state.unit, 1)} · ±${(state.unit === 'f' ? hero.spreadC * 1.8 : hero.spreadC).toFixed(1)}° (${hero.confidence} agreement)`
-        )
-      );
     } else {
       sourcePill.textContent = E.formatDatePillLabel(selectedDate, todayDate);
       sourcePill.className = 'source-pill forecast';
       tempEl.textContent = E.formatTemp(hero.hiTempC, state.unit, 0);
-      condEl.textContent = `${hero.condition.label} · High / Low`;
-      stNoteEl.textContent = `Forecast for ${selectedDate}`;
-      stNoteEl.classList.remove('hidden');
+      condEl.textContent = hero.condition.label;
+      stNoteEl.classList.add('hidden');
       metaEl.textContent = `Low ${E.formatTemp(hero.loTempC, state.unit, 0)} · Rain ${hero.precipProb}% (${hero.precipMm} mm)`;
       sensorLine.classList.add('hidden');
-
-      clearNode(consensusLine);
-      consensusLine.appendChild(el('span', 'acc-tag', 'Date Forecast'));
-      consensusLine.appendChild(
-        el(
-          'span',
-          '',
-          `${hero.modelsWithRain}/${hero.totalRainModels} models show rain · Spread ±${(state.unit === 'f' ? hero.spreadC * 1.8 : hero.spreadC).toFixed(1)}° (${hero.confidence})`
-        )
-      );
     }
 
     return { hero, todayDate, selectedDate, tz };
@@ -1014,6 +981,51 @@
     }
   }
 
+  function renderLayersCard(entry, ctx) {
+    const card = document.getElementById('layers-card');
+    const badgeEl = document.getElementById('layers-badge');
+    const listEl = document.getElementById('layers-list');
+    const chipsEl = document.getElementById('layers-chips');
+    clearNode(listEl);
+    clearNode(chipsEl);
+
+    if (!entry?.consensus || !ctx) {
+      card.classList.add('hidden');
+      return;
+    }
+
+    const advice = E.buildLayeringAdvice({
+      hero: ctx.hero,
+      consensus: entry.consensus,
+      station: entry.station,
+      unit: state.unit,
+    });
+
+    if (!advice.layers.length) {
+      card.classList.add('hidden');
+      return;
+    }
+
+    card.classList.remove('hidden');
+    badgeEl.textContent = advice.badge;
+
+    for (const layer of advice.layers) {
+      const li = el('li', 'layer-row');
+      li.appendChild(el('span', `layer-slot slot-${layer.slot.toLowerCase()}`, layer.slot));
+      li.appendChild(el('span', 'layer-item', layer.item));
+      listEl.appendChild(li);
+    }
+
+    if (advice.chips.length) {
+      chipsEl.classList.remove('hidden');
+      for (const chip of advice.chips) {
+        chipsEl.appendChild(el('span', `layer-chip tone-${chip.tone}`, chip.label));
+      }
+    } else {
+      chipsEl.classList.add('hidden');
+    }
+  }
+
   function renderNowcast(entry, ctx) {
     const card = document.getElementById('nowcast-card');
     const barsWrap = document.getElementById('nowcast-bars');
@@ -1026,8 +1038,10 @@
     }
 
     const slots = entry.minutely15 || [];
+    const wetSlots = slots.filter((s) => (s.precipMm || 0) >= 0.05);
     const nea = entry.station?.provider === 'NEA Singapore' ? entry.station : null;
-    if (!slots.length && !nea?.forecast2h) {
+    const hasNeaRain = Boolean(nea && (nea.forecast2h || (isNum(nea.rainfallMm) && nea.rainfallMm > 0)));
+    if (!wetSlots.length && !hasNeaRain) {
       card.classList.add('hidden');
       return;
     }
@@ -1036,9 +1050,8 @@
     clearNode(barsWrap);
 
     const maxMm = Math.max(1.5, ...slots.map((s) => s.precipMm || 0));
-    const wetSlots = slots.filter((s) => (s.precipMm || 0) >= 0.05);
     if (!wetSlots.length) {
-      summaryEl.textContent = 'Dry over the next 2 hours across 15-minute high-res steps.';
+      summaryEl.textContent = 'Dry across 15-minute radar steps; live NEA advisory below.';
     } else {
       const peak = Math.max(...wetSlots.map((s) => s.precipMm));
       summaryEl.textContent = `Rain expected around ${wetSlots[0].label} (peak ${peak.toFixed(1)} mm/15m).`;
@@ -1102,9 +1115,9 @@
       const maxV = Math.max(...vals);
       const span = Math.max(2, maxV - minV);
       const w = 600;
-      const h = 90;
+      const h = 84;
       const padX = 16;
-      const padY = 18;
+      const padY = 16;
 
       const svg = svgEl('svg', {
         class: 'hourly-svg',
@@ -1141,7 +1154,7 @@
         })
       );
 
-      // Highlight first, min, max points
+      // Highlight min and max points
       const maxPt = pts.reduce((a, b) => (b.val > a.val ? b : a), pts[0]);
       const minPt = pts.reduce((a, b) => (b.val < a.val ? b : a), pts[0]);
       for (const [pt, color] of [
@@ -1160,10 +1173,6 @@
       const cond = E.describeWmoCode(item.weatherCode, item.isDay);
       box.appendChild(renderWeatherIconSvg(cond.iconKey, 24));
       box.appendChild(el('span', 'hour-temp', E.formatTemp(item.tempC, state.unit, 0)));
-      if (item.spreadC > 0) {
-        const sp = state.unit === 'f' ? item.spreadC * 1.8 : item.spreadC;
-        box.appendChild(el('span', 'hour-spread', `±${sp.toFixed(1)}°`));
-      }
       box.appendChild(el('span', 'hour-rain', `${item.precipProb}%`));
       strip.appendChild(box);
     });
@@ -1189,7 +1198,9 @@
     const { hero } = ctx;
     const isToday = hero.isToday;
     const conf = hero.confidence || 'moderate';
-    confPill.textContent = conf === 'high' ? 'High Agreement' : conf === 'low' ? 'Wide Spread' : 'Moderate';
+    const spreadDisp = (state.unit === 'f' ? (hero.spreadC || 0) * 1.8 : hero.spreadC || 0).toFixed(1);
+    const confLabel = conf === 'high' ? 'High' : conf === 'low' ? 'Wide Spread' : 'Moderate';
+    confPill.textContent = `${confLabel} · ±${spreadDisp}°`;
     confPill.className = `confidence-pill ${conf}`;
 
     const rows = isToday ? entry.consensus.now.models : hero.daySummary?.models || [];
@@ -1211,7 +1222,7 @@
 
       spreadLabels.appendChild(el('span', '', `Low ${E.formatTemp(tMin, state.unit, 1)}`));
       spreadLabels.appendChild(
-        el('span', '', `${isToday ? 'Now' : 'High'} Consensus ${E.formatTemp(hero.consensusTempC, state.unit, 1)}`)
+        el('span', '', `${isToday ? 'Now' : 'High'} ${E.formatTemp(hero.consensusTempC, state.unit, 1)}`)
       );
       spreadLabels.appendChild(el('span', '', `High ${E.formatTemp(tMax, state.unit, 1)}`));
 
@@ -1269,7 +1280,7 @@
           ? Math.round((m.weight / activeWeightSum) * 100)
           : Math.round(m.weight * 100);
       const subText = m.isAlias
-        ? 'Mirrors global model (excluded from consensus double-count)'
+        ? 'Mirrors global model (not double-counted)'
         : hasVal
           ? `${effPct}% weight`
           : 'Beyond model horizon';
@@ -1299,8 +1310,8 @@
     }
 
     noteEl.textContent = entry.consensus.bestMatchAlias
-      ? `Note: Open-Meteo Best Match currently resolves to ${entry.consensus.bestMatchLabel} at this coordinate, so consensus weights de-duplicate it automatically.`
-      : 'Regional High-Res resolves a distinct local physics grid here and is weighted alongside ECMWF AIFS, ECMWF IFS, DWD ICON, and NOAA GFS.';
+      ? `Open-Meteo Best Match resolves to ${entry.consensus.bestMatchLabel} here and is de-duplicated automatically.`
+      : 'Regional High-Res runs a distinct local grid here alongside ECMWF AIFS, ECMWF IFS, DWD ICON, and NOAA GFS.';
   }
 
   function addConditionTile(grid, label, value, detail) {
@@ -1322,84 +1333,70 @@
     const aq = ctx.hero.airQuality;
 
     if (ctx.hero.isToday) {
-      const dew = st?.dewPointC ?? cNow.dewPointC;
-      addConditionTile(
-        grid,
-        'Feels Like',
-        E.formatTemp(ctx.hero.feelsLikeC, state.unit, 1),
-        isNum(dew) ? `Dew point ${E.formatTemp(dew, state.unit, 1)} · ${E.dewPointComfort(dew)}` : 'Apparent heat & wind feel'
-      );
-
-      const hum = st?.rhPct ?? cNow.humidity;
-      addConditionTile(
-        grid,
-        'Humidity',
-        isNum(hum) ? `${hum}%` : '--',
-        st?.rhStationName ? `Live NEA sensor: ${st.rhStationName}` : `Cloud cover ${isNum(cNow.cloudCoverPct) ? cNow.cloudCoverPct : '--'}%`
-      );
-
       const wind = st?.windKmh ?? cNow.windKmh;
       const gust = st?.windGustsKmh ?? cNow.windGustsKmh;
       addConditionTile(
         grid,
-        'Wind & Gusts',
+        'Wind',
         E.formatWind(wind, state.unit),
-        isNum(gust) ? `Gusts up to ${E.formatWind(gust, state.unit)}` : '10m surface wind'
+        isNum(gust) ? `Gusts ${E.formatWind(gust, state.unit)}` : '10m surface wind'
       );
 
       addConditionTile(
         grid,
-        'UV & Air Quality',
+        'Rain Today',
+        `${Math.max(ctx.hero.precipProb || 0, day?.precipProb || 0)}%`,
+        day ? `${day.precipMm} mm total` : 'Consensus chance'
+      );
+
+      addConditionTile(
+        grid,
+        'UV & Air',
         isNum(aq.uvIndex) ? `UV ${aq.uvIndex}` : '--',
         isNum(aq.usAqi)
-          ? `${E.uvCategory(aq.uvIndex)} · US AQI ${aq.usAqi} (${E.aqiCategory(aq.usAqi)})`
+          ? `${E.uvCategory(aq.uvIndex)} · AQI ${aq.usAqi}`
           : E.uvCategory(aq.uvIndex)
       );
 
-      const press = st?.pressureHpa ?? cNow.pressureHpa;
+      const hum = st?.rhPct ?? cNow.humidity;
+      const dew = st?.dewPointC ?? cNow.dewPointC;
       addConditionTile(
         grid,
-        'Rain & Pressure',
-        `${ctx.hero.precipProb}%`,
-        `${day ? `${day.precipMm} mm day total` : ''}${day && isNum(press) ? ' · ' : ''}${isNum(press) ? `${press} hPa` : ''}`
+        'Humidity',
+        isNum(hum) ? `${hum}%` : '--',
+        isNum(dew) ? `Dew ${E.formatTemp(dew, state.unit, 0)} · ${E.dewPointComfort(dew)}` : `Clouds ${isNum(cNow.cloudCoverPct) ? cNow.cloudCoverPct : '--'}%`
       );
 
       if (day?.sunrise || day?.sunset) {
         const sr = day.sunrise ? day.sunrise.slice(11, 16) : '--:--';
         const ss = day.sunset ? day.sunset.slice(11, 16) : '--:--';
-        addConditionTile(grid, 'Daylight', `${sr} -> ${ss}`, 'Local sunrise and sunset');
+        addConditionTile(grid, 'Daylight', `${sr} -> ${ss}`, 'Sunrise & sunset');
       }
 
       if (st?.wbgt) {
         addConditionTile(
           grid,
-          'Heat Stress (WBGT)',
+          'Heat Stress',
           `${st.wbgt.wbgtC}°C · ${st.wbgt.heatStress}`,
-          `NEA ${st.wbgt.stationName} (${st.wbgt.distanceKm} km)`
+          `NEA ${st.wbgt.stationName}`
         );
       }
     } else if (day) {
       addConditionTile(
         grid,
-        'Forecast Range',
-        `${E.formatTemp(day.minTempC, state.unit, 0)} - ${E.formatTemp(day.maxTempC, state.unit, 0)}`,
-        `Spread ±${(state.unit === 'f' ? day.spreadC * 1.8 : day.spreadC).toFixed(1)}° (${day.confidence})`
-      );
-      addConditionTile(
-        grid,
-        'Precipitation',
-        `${day.precipProb}%`,
-        `Median ${day.precipMm} mm · ${day.modelsWithRain}/${day.totalRainModels} models wet`
-      );
-      addConditionTile(
-        grid,
         'Peak Wind',
         E.formatWind(day.windMaxKmh, state.unit),
-        'Max daily 10m wind'
+        'Max daily wind'
       );
       addConditionTile(
         grid,
-        'Max UV Index',
+        'Rain',
+        `${day.precipProb}%`,
+        `${day.precipMm} mm · ${day.modelsWithRain}/${day.totalRainModels} models`
+      );
+      addConditionTile(
+        grid,
+        'Max UV',
         isNum(day.uvIndexMax) ? `UV ${day.uvIndexMax}` : '--',
         E.uvCategory(day.uvIndexMax)
       );
@@ -1408,7 +1405,7 @@
           grid,
           'Daylight',
           `${day.sunrise ? day.sunrise.slice(11, 16) : '--'} -> ${day.sunset ? day.sunset.slice(11, 16) : '--'}`,
-          'Local sunrise and sunset'
+          'Sunrise & sunset'
         );
       }
     }
@@ -1425,6 +1422,7 @@
     renderBanners(entry);
     const ctx = renderHeroAndTheme(city, entry);
     renderDateStrip(entry, ctx);
+    renderLayersCard(entry, ctx);
     renderNowcast(entry, ctx);
     renderHourlyPrecision(entry, ctx);
     renderModelsBreakdown(entry, ctx);

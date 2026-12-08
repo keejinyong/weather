@@ -111,24 +111,28 @@
             </div>
             <div class="hero-icon" id="hero-icon" aria-hidden="true"></div>
           </div>
-
-          <div class="accuracy-strip" id="accuracy-strip">
-            <div class="accuracy-line hidden" id="sensor-line"></div>
-            <div class="accuracy-line" id="consensus-line">Checking ECMWF, DWD ICON, NOAA GFS...</div>
-          </div>
         </section>
 
         <section class="card date-strip-card" aria-label="Forecast date selector">
-          <div class="card-head">
-            <h3 class="card-title">Date Focus (Local Time)</h3>
-            <button type="button" class="glass-btn small-btn hidden" id="back-today-btn">Back to Today · Live</button>
+          <div class="date-strip-bar">
+            <span class="card-title">10-Day Forecast</span>
+            <button type="button" class="glass-btn small-btn hidden" id="back-today-btn">Back to Today</button>
           </div>
           <div class="date-pills" id="date-pills" role="tablist" aria-label="Dates"></div>
         </section>
 
+        <section class="card layers-card hidden" id="layers-card" aria-label="Layers to wear">
+          <div class="card-head">
+            <h3 class="card-title">Layers to Wear</h3>
+            <span class="layers-badge" id="layers-badge"></span>
+          </div>
+          <ul class="layers-list" id="layers-list"></ul>
+          <div class="layers-chips hidden" id="layers-chips"></div>
+        </section>
+
         <section class="card nowcast-card hidden" id="nowcast-card" aria-label="Next 2 hours precipitation nowcast">
           <div class="card-head">
-            <h3 class="card-title">Next 2-Hour Rain Nowcast</h3>
+            <h3 class="card-title">Next 2-Hour Rain</h3>
             <span class="card-badge" id="nowcast-badge">15-min</span>
           </div>
           <p class="nowcast-summary" id="nowcast-summary"></p>
@@ -138,7 +142,7 @@
 
         <section class="card hourly-card" aria-label="Hourly forecast">
           <div class="card-head">
-            <h3 class="card-title">Hourly Precision</h3>
+            <h3 class="card-title">Hourly</h3>
             <span class="card-meta" id="hourly-date-label">Today</span>
           </div>
           <div class="hourly-svg-wrap" id="hourly-svg-wrap"></div>
@@ -147,36 +151,36 @@
       </div>
 
       <div class="col-secondary">
-        <section class="card models-card" aria-label="Multi-model accuracy breakdown">
-          <div class="card-head">
-            <h3 class="card-title">Multi-Model Consensus</h3>
-            <span class="confidence-pill" id="model-confidence-pill">Analyzing...</span>
-          </div>
-          <div class="spread-box" id="model-spread-box">
-            <div class="spread-labels" id="model-spread-labels"></div>
-            <div class="spread-track" id="model-spread-track"></div>
-          </div>
-          <table class="models-table" aria-label="Weather models comparison">
-            <thead>
-              <tr>
-                <th scope="col">Source</th>
-                <th scope="col">Temp</th>
-                <th scope="col">Rain</th>
-              </tr>
-            </thead>
-            <tbody id="model-rows"></tbody>
-          </table>
-          <p class="model-note" id="model-note"></p>
-        </section>
-
         <section class="conditions-grid" id="conditions-grid" aria-label="Detailed weather conditions"></section>
+
+        <details class="card models-disclosure" id="models-disclosure">
+          <summary class="models-summary">
+            <span class="models-summary-title">Model Consensus</span>
+            <span class="confidence-pill" id="model-confidence-pill">Analyzing...</span>
+          </summary>
+          <div class="models-body">
+            <div class="accuracy-line hidden" id="sensor-line"></div>
+            <div class="spread-box" id="model-spread-box">
+              <div class="spread-labels" id="model-spread-labels"></div>
+              <div class="spread-track" id="model-spread-track"></div>
+            </div>
+            <table class="models-table" aria-label="Weather models comparison">
+              <thead>
+                <tr>
+                  <th scope="col">Source</th>
+                  <th scope="col">Temp</th>
+                  <th scope="col">Rain</th>
+                </tr>
+              </thead>
+              <tbody id="model-rows"></tbody>
+            </table>
+            <p class="model-note" id="model-note"></p>
+          </div>
+        </details>
 
         <footer class="attr-footer">
           <p>
-            Accuracy stack:
-            <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a>
-            (ECMWF IFS &amp; AIFS, DWD ICON, NOAA GFS, regional models, CC BY 4.0)
-            · NEA Singapore · US NWS · BigDataCloud.
+            Open-Meteo (ECMWF, DWD ICON, NOAA GFS, CC BY 4.0) · NEA Singapore · US NWS
           </p>
         </footer>
       </div>

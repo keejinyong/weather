@@ -1252,6 +1252,208 @@
     };
   }
 
+  const SNOW_CODES = new Set([56, 57, 66, 67, 71, 73, 75, 77, 85, 86]);
+
+  function buildLayeringAdvice({ hero, consensus, station, unit }) {
+    if (!hero || !consensus) {
+      return { badge: '', layers: [], chips: [] };
+    }
+
+    const u = unit === 'f' ? 'f' : 'c';
+    const day = hero.daySummary || null;
+    const cNow = consensus.now || {};
+    const hourly = Array.isArray(consensus.hourly) ? consensus.hourly : [];
+
+    let dayHours = [];
+    if (hero.isToday) {
+      const start = Math.max(0, cNow.hourIndex || 0);
+      dayHours = hourly.slice(start, start + 18);
+    } else if (hero.date) {
+      dayHours = hourly.filter((h) => h.date === hero.date);
+    }
+
+    const hourlyFeels = dayHours.map((h) => h.feelsLikeC).filter(isNum);
+    const hourlyWinds = dayHours.map((h) => h.windKmh).filter(isNum);
+    const hourlyProbs = dayHours.map((h) => h.precipProb).filter(isNum);
+
+    const coldCandidates = [hero.loTempC, ...hourlyFeels];
+    const warmCandidates = [hero.hiTempC, ...hourlyFeels];
+    if (hero.isToday) {
+      if (isNum(hero.feelsLikeC)) {
+        coldCandidates.push(hero.feelsLikeC);
+        warmCandidates.push(hero.feelsLikeC);
+      } else if (isNum(hero.primaryTempC)) {
+        coldCandidates.push(hero.primaryTempC);
+        warmCandidates.push(hero.primaryTempC);
+      }
+    }
+    const validCold = coldCandidates.filter(isNum);
+    const validWarm = warmCandidates.filter(isNum);
+
+    const effectiveColdC = validCold.length
+      ? Math.min(...validCold)
+      : isNum(hero.primaryTempC)
+        ? hero.primaryTempC
+        : 15;
+    const effectiveWarmC = validWarm.length
+      ? Math.max(...validWarm)
+      : isNum(hero.primaryTempC)
+        ? hero.primaryTempC
+        : effectiveColdC;
+
+    const swingC =
+      isNum(hero.hiTempC) && isNum(hero.loTempC) ? Math.max(0, round1(hero.hiTempC - hero.loTempC)) : 0;
+
+    const windCandidates = [
+      day?.windMaxKmh,
+      ...hourlyWinds,
+      hero.isToday ? station?.windKmh : null,
+      hero.isToday ? cNow.windKmh : null,
+    ].filter(isNum);
+    const peakWindKmh = windCandidates.length ? Math.max(...windCandidates) : 0;
+
+    const gustCandidates = hero.isToday ? [station?.windGustsKmh, cNow.windGustsKmh].filter(isNum) : [];
+    const peakGustKmh = gustCandidates.length ? Math.max(...gustCandidates) : 0;
+
+    const probCandidates = [
+      hero.precipProb,
+      day?.precipProb,
+      ...hourlyProbs,
+    ].filter(isNum);
+    const precipProb = probCandidates.length ? Math.max(...probCandidates) : 0;
+    const precipMm = isNum(day?.precipMm) ? day.precipMm : isNum(hero.precipMm) ? hero.precipMm : 0;
+
+    const codes = [
+      day?.weatherCode,
+      hero.isToday ? cNow.weatherCode : null,
+      ...dayHours.map((h) => h.weatherCode),
+    ].filter(isNum);
+    const isSnow =
+      codes.some((code) => SNOW_CODES.has(code)) || (precipProb >= 40 && effectiveColdC <= 1);
+
+    const uvCandidates = [
+      hero.airQuality?.uvIndex,
+      day?.uvIndexMax,
+    ].filter(isNum);
+    const uvMax = uvCandidates.length ? Math.max(...uvCandidates) : 0;
+
+    const dewPointC = hero.isToday ? (station?.dewPointC ?? cNow.dewPointC ?? null) : null;
+    const elevationM = isNum(consensus.elevationM) ? consensus.elevationM : null;
+
+    const wet = precipProb >= 45 || precipMm >= 1.5;
+    const lightRainRisk = !wet && (precipProb >= 25 || precipMm >= 0.4);
+    const veryWindy = peakWindKmh >= 35 || peakGustKmh >= 50;
+    const breezy = !veryWindy && (peakWindKmh >= 22 || peakGustKmh >= 35);
+
+    const layers = [];
+
+    // 1. Base layer
+    let baseItem = 'Long-sleeve tee or breathable shirt';
+    if (effectiveColdC <= 2) {
+      baseItem =
+        effectiveWarmC >= 16
+          ? 'Breathable tee + pack thermal base'
+          : 'Merino thermal top & warm bottoms';
+    } else if (effectiveColdC <= 9) {
+      baseItem =
+        effectiveWarmC >= 19
+          ? 'Breathable tee or light long-sleeve'
+          : 'Merino or long-sleeve base';
+    } else if (effectiveWarmC >= 27 || (isNum(dewPointC) && dewPointC >= 21)) {
+      baseItem = 'Light breathable tee & shorts';
+    } else if (effectiveWarmC >= 21) {
+      baseItem = 'Breathable tee & light pants';
+    }
+    layers.push({ slot: 'Base', item: baseItem });
+
+    // 2. Mid layer (only when cool enough to need insulation)
+    if (effectiveColdC <= -2) {
+      layers.push({ slot: 'Mid', item: 'Warm fleece + heavy down parka' });
+    } else if (effectiveColdC <= 5) {
+      layers.push({ slot: 'Mid', item: 'Fleece + insulated down jacket' });
+    } else if (effectiveColdC <= 11) {
+      layers.push({ slot: 'Mid', item: 'Packable down or warm fleece' });
+    } else if (effectiveColdC <= 16) {
+      layers.push({ slot: 'Mid', item: 'Light fleece or sweater' });
+    } else if (effectiveColdC <= 19) {
+      layers.push({ slot: 'Mid', item: 'Light overshirt for evening' });
+    }
+
+    // 3. Outer / Shell (only when wet, snowy, or windy)
+    if (isSnow) {
+      layers.push({ slot: 'Shell', item: 'Waterproof insulated shell' });
+    } else if (wet && veryWindy) {
+      layers.push({ slot: 'Shell', item: 'Waterproof hardshell (gale gusts)' });
+    } else if (wet) {
+      layers.push({ slot: 'Shell', item: 'Waterproof rain shell' });
+    } else if (veryWindy) {
+      layers.push({ slot: 'Shell', item: 'Windproof shell (strong gusts)' });
+    } else if (lightRainRisk) {
+      layers.push({ slot: 'Shell', item: 'Packable rain shell or umbrella' });
+    } else if (breezy && effectiveColdC <= 15) {
+      layers.push({ slot: 'Shell', item: 'Light windbreaker' });
+    }
+
+    // 4. Practical chips (capped at 4 to keep layout uncluttered)
+    const chips = [];
+    if (effectiveColdC <= 5) {
+      chips.push({
+        label: effectiveColdC <= 0 ? 'Beanie, gloves & warm socks' : 'Beanie & light gloves',
+        tone: 'cold',
+      });
+    }
+    if (swingC >= 12) {
+      const swingVal = u === 'f' ? Math.round(swingC * 1.8) : Math.round(swingC);
+      chips.push({
+        label: `${swingVal}°${u === 'f' ? 'F' : 'C'} day-night swing`,
+        tone: 'swing',
+      });
+    }
+    if (uvMax >= 8) {
+      chips.push({ label: `SPF 50 + sunglasses (UV ${Math.round(uvMax)})`, tone: 'sun' });
+    } else if (uvMax >= 6) {
+      chips.push({ label: `Sunglasses & SPF (UV ${Math.round(uvMax)})`, tone: 'sun' });
+    }
+    if (isNum(elevationM) && elevationM >= 2500) {
+      chips.push({ label: `High altitude (${elevationM}m)`, tone: 'alt' });
+    }
+    if (wet && precipMm >= 5) {
+      chips.push({ label: 'Waterproof footwear', tone: 'rain' });
+    }
+    if (peakGustKmh >= 45) {
+      chips.push({ label: `Gusts ${formatWind(peakGustKmh, u)}`, tone: 'wind' });
+    }
+    if (isNum(dewPointC) && dewPointC >= 22 && effectiveWarmC >= 26) {
+      chips.push({ label: 'Humid: quick-dry fabrics', tone: 'heat' });
+    }
+
+    // 5. Short summary badge
+    let badge = 'Light layers';
+    if (isSnow || effectiveColdC <= -2) {
+      badge = 'Winter kit';
+    } else if (wet && veryWindy) {
+      badge = 'Wind & rain shell';
+    } else if (swingC >= 12 && effectiveColdC <= 10) {
+      badge = 'Peelable layers';
+    } else if (effectiveColdC <= 6) {
+      badge = wet ? 'Warm + rain shell' : 'Cold-weather layers';
+    } else if (wet) {
+      badge = 'Rain-ready';
+    } else if (veryWindy) {
+      badge = 'Windproof shell';
+    } else if (effectiveColdC <= 15) {
+      badge = 'Layered & packable';
+    } else if (effectiveWarmC >= 27) {
+      badge = 'Light & breathable';
+    }
+
+    return {
+      badge,
+      layers,
+      chips: chips.slice(0, 4),
+    };
+  }
+
   return {
     MAX_CITIES,
     MODEL_DEFS,
@@ -1280,6 +1482,7 @@
     parseNwsObservation,
     parseNwsAlerts,
     buildHeroView,
+    buildLayeringAdvice,
     sanitizeCityName,
     sanitizeDateRange,
     extractCitiesFromCityFlowPayload,
