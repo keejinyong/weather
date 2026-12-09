@@ -184,13 +184,16 @@
   }
 
   let toastTimer = null;
-  function showToast(msg) {
+  // onTap makes the whole toast a button (used for "tap to reload").
+  function showToast(msg, onTap) {
     const toast = document.getElementById('toast');
     if (!toast) return;
     toast.textContent = msg;
+    toast.onclick = onTap || null;
+    toast.classList.toggle('is-tappable', Boolean(onTap));
     toast.classList.remove('hidden');
     if (toastTimer) clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => toast.classList.add('hidden'), 3200);
+    toastTimer = setTimeout(() => toast.classList.add('hidden'), onTap ? 8000 : 3200);
   }
 
   // --- Storage & City Flow Integration ---
@@ -218,16 +221,149 @@
       if (cache.revGeo && typeof cache.revGeo === 'object') {
         state.revGeoCache = cache.revGeo;
       }
+      // Older versions kept every forecast in localStorage. Pick them up once;
+      // the next save moves them to IndexedDB and shrinks this key.
       if (cache.neaShared && cache.neaShared.fetchedAt) {
         state.neaShared = cache.neaShared;
+        cacheDirty.add(NEA_CACHE_KEY);
       }
       if (cache.byKey && typeof cache.byKey === 'object') {
         for (const [k, v] of Object.entries(cache.byKey)) {
           if (v && v.rawOpenMeteo) {
             state.weatherByKey.set(k, v);
+            cacheDirty.add(k);
           }
         }
       }
+    }
+  }
+
+  // --- Forecast cache (IndexedDB) ---
+  // A five-model forecast is ~50 KB per place. Keeping them in IndexedDB, one
+  // record per place, means a refresh writes one record instead of
+  // re-serialising every place, and keeps them out of the 5 MB localStorage
+  // quota this origin shares with City Flow's offline trip copy.
+  const IDB_NAME = 'cityweather';
+  const IDB_STORE = 'forecasts';
+  const NEA_CACHE_KEY = '__nea';
+  const MAX_CACHED_PLACES = 32;
+  const cacheDirty = new Set();
+  let idbOpen = null;
+  let cacheFlushTimer = null;
+
+  function openForecastDb() {
+    if (!idbOpen) {
+      idbOpen = new Promise((resolve) => {
+        try {
+          const req = indexedDB.open(IDB_NAME, 1);
+          req.onupgradeneeded = () => req.result.createObjectStore(IDB_STORE);
+          req.onsuccess = () => resolve(req.result);
+          req.onerror = () => resolve(null);
+          req.onblocked = () => resolve(null);
+        } catch (_err) {
+          resolve(null);
+        }
+      });
+    }
+    return idbOpen;
+  }
+
+  // Runs `work(store)` in one transaction. Resolves to the transaction's
+  // outcome (true or false), or null when IndexedDB is unavailable.
+  async function withForecastStore(mode, work) {
+    const db = await openForecastDb();
+    if (!db) return null;
+    return new Promise((resolve) => {
+      try {
+        const tx = db.transaction(IDB_STORE, mode);
+        work(tx.objectStore(IDB_STORE));
+        tx.oncomplete = () => resolve(true);
+        tx.onerror = () => resolve(false);
+        tx.onabort = () => resolve(false);
+      } catch (_err) {
+        resolve(false);
+      }
+    });
+  }
+
+  async function restoreForecastCache() {
+    let keys = [];
+    let values = [];
+    await withForecastStore('readonly', (store) => {
+      const k = store.getAllKeys();
+      const v = store.getAll();
+      k.onsuccess = () => {
+        keys = k.result || [];
+      };
+      v.onsuccess = () => {
+        values = v.result || [];
+      };
+    });
+    keys.forEach((key, i) => {
+      const value = values[i];
+      if (!value || !value.fetchedAt) return;
+      if (key === NEA_CACHE_KEY) {
+        if (!state.neaShared || state.neaShared.fetchedAt < value.fetchedAt) state.neaShared = value;
+        return;
+      }
+      const mem = state.weatherByKey.get(key);
+      if (value.rawOpenMeteo && (!mem || mem.fetchedAt < value.fetchedAt)) state.weatherByKey.set(key, value);
+    });
+    if (cacheDirty.size) persistCache();
+  }
+
+  function storableEntry(v) {
+    return {
+      fetchedAt: v.fetchedAt,
+      rawOpenMeteo: v.rawOpenMeteo,
+      rawAirQuality: v.rawAirQuality,
+      station: v.station,
+      alerts: v.alerts,
+      offline: v.offline,
+    };
+  }
+
+  // Marks what changed and saves shortly after, so loading many places
+  // (Compare) costs one write rather than one per place.
+  function persistCache(changedKey) {
+    if (changedKey) cacheDirty.add(changedKey);
+    if (!cacheFlushTimer) cacheFlushTimer = setTimeout(flushForecastCache, 600);
+  }
+
+  async function flushForecastCache() {
+    if (cacheFlushTimer) clearTimeout(cacheFlushTimer);
+    cacheFlushTimer = null;
+    const dirty = Array.from(cacheDirty);
+    cacheDirty.clear();
+    const newestFirst = Array.from(state.weatherByKey.entries()).sort((a, b) => b[1].fetchedAt - a[1].fetchedAt);
+    const kept = newestFirst.slice(0, MAX_CACHED_PLACES);
+    const keptKeys = new Set(kept.map(([k]) => k));
+    const saved = await withForecastStore('readwrite', (store) => {
+      for (const key of dirty) {
+        if (key === NEA_CACHE_KEY) {
+          if (state.neaShared) store.put(state.neaShared, NEA_CACHE_KEY);
+          continue;
+        }
+        const v = state.weatherByKey.get(key);
+        if (v && keptKeys.has(key)) store.put(storableEntry(v), key);
+      }
+      for (const [key] of newestFirst.slice(MAX_CACHED_PLACES)) store.delete(key);
+    });
+    // Without IndexedDB, keep just the newest few places in localStorage.
+    const fallback = saved
+      ? {}
+      : Object.fromEntries(kept.slice(0, 4).map(([k, v]) => [k, storableEntry(v)]));
+    try {
+      localStorage.setItem(
+        CACHE_KEY,
+        JSON.stringify({
+          v: 2,
+          revGeo: state.revGeoCache,
+          ...(saved ? {} : { byKey: fallback, neaShared: state.neaShared }),
+        })
+      );
+    } catch (_err) {
+      // Ignore storage quota errors
     }
   }
 
@@ -247,39 +383,12 @@
     }
   }
 
-  function persistCache() {
-    try {
-      const byKey = {};
-      const entries = Array.from(state.weatherByKey.entries()).slice(-32);
-      for (const [k, v] of entries) {
-        byKey[k] = {
-          fetchedAt: v.fetchedAt,
-          rawOpenMeteo: v.rawOpenMeteo,
-          rawAirQuality: v.rawAirQuality,
-          station: v.station,
-          alerts: v.alerts,
-          offline: v.offline,
-        };
-      }
-      localStorage.setItem(
-        CACHE_KEY,
-        JSON.stringify({
-          byKey,
-          neaShared: state.neaShared,
-          revGeo: state.revGeoCache,
-        })
-      );
-    } catch (_err) {
-      // Ignore storage quota errors
-    }
-  }
-
   async function queryOpenMeteoGeocode(query, countryCode) {
     let url = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(query)}&count=8&language=en&format=json`;
     if (countryCode) {
       url += `&countryCode=${encodeURIComponent(countryCode)}`;
     }
-    const resp = await fetch(url);
+    const resp = await fetchWithTimeout(url);
     if (!resp.ok) return [];
     const data = await resp.json();
     return Array.isArray(data?.results) ? data.results : [];
@@ -346,7 +455,7 @@
     if (btn && force) btn.textContent = 'Reloading...';
 
     try {
-      const resp = await fetch('./trip-stops.json', { cache: 'no-cache' });
+      const resp = await fetchWithTimeout('./trip-stops.json', { cache: 'no-cache' });
       if (!resp.ok) {
         throw new Error(`HTTP ${resp.status}`);
       }
@@ -434,8 +543,22 @@
   }
 
   // --- Data Fetching Engine ---
+  const FETCH_TIMEOUT_MS = 12000;
+
+  // Gives up after `ms` so a weak connection falls back to cached weather
+  // instead of hanging. The timer stays armed while the body downloads;
+  // aborting a finished request does nothing.
+  function fetchWithTimeout(url, options, ms = FETCH_TIMEOUT_MS) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), ms);
+    return fetch(url, { ...options, signal: ctrl.signal }).catch((err) => {
+      clearTimeout(timer);
+      throw ctrl.signal.aborted ? new Error(`Timed out after ${Math.round(ms / 1000)}s`) : err;
+    });
+  }
+
   async function fetchJson(url) {
-    const resp = await fetch(url);
+    const resp = await fetchWithTimeout(url);
     if (!resp.ok) {
       throw new Error(`HTTP ${resp.status}`);
     }
@@ -465,7 +588,7 @@
     };
     if (bundle.tempJson || bundle.forecast2hJson || bundle.rainJson || bundle.wbgtJson) {
       state.neaShared = bundle;
-      persistCache();
+      persistCache(NEA_CACHE_KEY);
     }
     return bundle;
   }
@@ -595,7 +718,7 @@
         offline: false,
       };
       state.weatherByKey.set(key, entry);
-      persistCache();
+      persistCache(key);
       return entry;
     })();
 
@@ -2001,16 +2124,31 @@
     });
   }
 
+  // The service worker serves the app from cache and updates in the
+  // background. When a new version takes over, offer a reload.
   function registerServiceWorker() {
-    if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(() => {});
-    }
+    if (!('serviceWorker' in navigator)) return;
+    const hadController = Boolean(navigator.serviceWorker.controller);
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!hadController) return;
+      showToast('Live Weather updated. Tap to reload', () => window.location.reload());
+    });
+    navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(() => {});
   }
 
   async function init() {
     loadPersistedState();
     wireEvents();
     registerServiceWorker();
+    await restoreForecastCache();
+    // Save pending forecasts before iOS suspends or closes the app.
+    const flushIfPending = () => {
+      if (cacheDirty.size) flushForecastCache();
+    };
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') flushIfPending();
+    });
+    window.addEventListener('pagehide', flushIfPending);
 
     const searchParams = new URLSearchParams(window.location.search || '');
     const fromCityFlow = searchParams.get('from') === 'cityflow';
@@ -2031,6 +2169,10 @@
       }
       return;
     }
+
+    // Paint saved cities and cached weather straight away. The trip-stops
+    // check below needs the network and can take seconds on weak signal.
+    if (!fromCityFlow && !shared.activeIsGps && state.cities.length) render();
 
     await syncPublicTripStops({ quiet: true, force: false, renderNow: false });
 
