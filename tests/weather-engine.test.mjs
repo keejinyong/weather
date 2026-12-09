@@ -640,3 +640,65 @@ test('flattenCurrent reads model-suffixed current fields so dew point, cloud and
   assert.equal(c.now.windGustsKmh, 55.2);
   assert.equal(c.now.isDay, false);
 });
+
+test('parseCompareBatchResponse handles single object, multi-city array, and model-suffixed keys', () => {
+  const cities = [
+    { name: 'New York', lat: 40.713, lon: -73.9934, tz: 'America/New_York' },
+    { name: 'Cusco', lat: -13.5319, lon: -71.967, tz: 'America/Lima' },
+  ];
+  const single = E.parseCompareBatchResponse(
+    {
+      timezone: 'America/New_York',
+      current: { temperature_2m: 4.6, weather_code: 3, is_day: 1 },
+      daily: {
+        temperature_2m_max: [7.2],
+        temperature_2m_min: [1.1],
+        precipitation_probability_max: [20],
+        weather_code: [3],
+      },
+    },
+    [cities[0]],
+    1700000000000
+  );
+  assert.equal(single.length, 1);
+  assert.equal(single[0].tempC, 4.6);
+  assert.equal(single[0].hiTempC, 7.2);
+  assert.equal(single[0].loTempC, 1.1);
+  assert.equal(single[0].precipProb, 20);
+  assert.equal(single[0].isDay, true);
+
+  const batch = E.parseCompareBatchResponse(
+    [
+      {
+        timezone: 'America/New_York',
+        current: { temperature_2m_best_match: 3.4, weather_code_best_match: 61, is_day_best_match: 0 },
+        daily: {
+          temperature_2m_max_best_match: [6.8],
+          temperature_2m_min_best_match: [0.5],
+          precipitation_probability_max_best_match: [75],
+          weather_code_best_match: [61],
+        },
+      },
+      {
+        timezone: 'America/Lima',
+        current: { temperature_2m: 15.2, weather_code: 2, is_day: 1 },
+        daily: {
+          temperature_2m_max: [18.9],
+          temperature_2m_min: [6.4],
+          precipitation_probability_max: [40],
+          weather_code: [2],
+        },
+      },
+    ],
+    cities,
+    1700000000000
+  );
+  assert.equal(batch.length, 2);
+  assert.equal(batch[0].tempC, 3.4);
+  assert.equal(batch[0].precipProb, 75);
+  assert.equal(batch[0].isDay, false);
+  assert.equal(batch[1].city.name, 'Cusco');
+  assert.equal(batch[1].hiTempC, 18.9);
+  assert.deepEqual(E.parseCompareBatchResponse(null, cities), []);
+});
+
