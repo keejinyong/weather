@@ -30,6 +30,8 @@
     gpsError: '',
     shareScope: 'city', // city | all
     weatherByKey: new Map(),
+    compareByKey: new Map(),
+    compareAbortCtrl: null,
     inFlightByKey: new Map(),
     neaShared: null,
     revGeoCache: {},
@@ -51,9 +53,7 @@
   }
 
   function clearNode(node) {
-    while (node && node.firstChild) {
-      node.removeChild(node.firstChild);
-    }
+    if (node) node.replaceChildren();
   }
 
   function svgEl(tag, attrs) {
@@ -229,7 +229,7 @@
       }
       if (cache.byKey && typeof cache.byKey === 'object') {
         for (const [k, v] of Object.entries(cache.byKey)) {
-          if (v && v.rawOpenMeteo) {
+          if (v && (v.consensus || v.rawOpenMeteo)) {
             state.weatherByKey.set(k, v);
             cacheDirty.add(k);
           }
@@ -239,10 +239,9 @@
   }
 
   // --- Forecast cache (IndexedDB) ---
-  // A five-model forecast is ~50 KB per place. Keeping them in IndexedDB, one
-  // record per place, means a refresh writes one record instead of
-  // re-serialising every place, and keeps them out of the 5 MB localStorage
-  // quota this origin shares with City Flow's offline trip copy.
+  // Store parsed consensus + minutely15 (not raw 5-model arrays) in IndexedDB,
+  // one record per place, so refreshes write a small record once per batch and
+  // stay out of the 5 MB localStorage quota shared with City Flow.
   const IDB_NAME = 'cityweather';
   const IDB_STORE = 'forecasts';
   const NEA_CACHE_KEY = '__nea';
@@ -250,6 +249,8 @@
   const cacheDirty = new Set();
   let idbOpen = null;
   let cacheFlushTimer = null;
+  let cacheFlushing = false;
+  let cacheFlushPending = false;
 
   function openForecastDb() {
     if (!idbOpen) {
@@ -307,24 +308,31 @@
         return;
       }
       const mem = state.weatherByKey.get(key);
-      if (value.rawOpenMeteo && (!mem || mem.fetchedAt < value.fetchedAt)) state.weatherByKey.set(key, value);
+      if ((value.consensus || value.rawOpenMeteo) && (!mem || mem.fetchedAt < value.fetchedAt)) {
+        state.weatherByKey.set(key, value);
+      }
     });
     if (cacheDirty.size) persistCache();
   }
 
   function storableEntry(v) {
-    return {
+    const out = {
       fetchedAt: v.fetchedAt,
-      rawOpenMeteo: v.rawOpenMeteo,
-      rawAirQuality: v.rawAirQuality,
-      station: v.station,
-      alerts: v.alerts,
-      offline: v.offline,
+      consensus: v.consensus || null,
+      minutely15: v.minutely15 || [],
+      rawAirQuality: v.rawAirQuality || null,
+      station: v.station || null,
+      alerts: v.alerts || [],
+      offline: Boolean(v.offline),
     };
+    if (!out.consensus && v.rawOpenMeteo) {
+      out.rawOpenMeteo = v.rawOpenMeteo;
+    }
+    return out;
   }
 
-  // Marks what changed and saves shortly after, so loading many places
-  // (Compare) costs one write rather than one per place.
+  // Marks what changed and saves shortly after, so rapid updates batch into
+  // one IndexedDB transaction instead of one per place.
   function persistCache(changedKey) {
     if (changedKey) cacheDirty.add(changedKey);
     if (!cacheFlushTimer) cacheFlushTimer = setTimeout(flushForecastCache, 600);
@@ -333,37 +341,64 @@
   async function flushForecastCache() {
     if (cacheFlushTimer) clearTimeout(cacheFlushTimer);
     cacheFlushTimer = null;
-    const dirty = Array.from(cacheDirty);
-    cacheDirty.clear();
-    const newestFirst = Array.from(state.weatherByKey.entries()).sort((a, b) => b[1].fetchedAt - a[1].fetchedAt);
-    const kept = newestFirst.slice(0, MAX_CACHED_PLACES);
-    const keptKeys = new Set(kept.map(([k]) => k));
-    const saved = await withForecastStore('readwrite', (store) => {
-      for (const key of dirty) {
-        if (key === NEA_CACHE_KEY) {
-          if (state.neaShared) store.put(state.neaShared, NEA_CACHE_KEY);
-          continue;
-        }
-        const v = state.weatherByKey.get(key);
-        if (v && keptKeys.has(key)) store.put(storableEntry(v), key);
-      }
-      for (const [key] of newestFirst.slice(MAX_CACHED_PLACES)) store.delete(key);
-    });
-    // Without IndexedDB, keep just the newest few places in localStorage.
-    const fallback = saved
-      ? {}
-      : Object.fromEntries(kept.slice(0, 4).map(([k, v]) => [k, storableEntry(v)]));
+    if (cacheFlushing) {
+      cacheFlushPending = true;
+      return;
+    }
+    cacheFlushing = true;
     try {
-      localStorage.setItem(
-        CACHE_KEY,
-        JSON.stringify({
-          v: 2,
-          revGeo: state.revGeoCache,
-          ...(saved ? {} : { byKey: fallback, neaShared: state.neaShared }),
-        })
-      );
-    } catch (_err) {
-      // Ignore storage quota errors
+      const dirty = Array.from(cacheDirty);
+      cacheDirty.clear();
+      const newestFirst = Array.from(state.weatherByKey.entries()).sort((a, b) => b[1].fetchedAt - a[1].fetchedAt);
+      const kept = newestFirst.slice(0, MAX_CACHED_PLACES);
+      const evicted = newestFirst.slice(MAX_CACHED_PLACES);
+      const keptKeys = new Set(kept.map(([k]) => k));
+      for (const [key] of evicted) {
+        state.weatherByKey.delete(key);
+      }
+
+      const saved = await withForecastStore('readwrite', (store) => {
+        for (const key of dirty) {
+          if (key === NEA_CACHE_KEY) {
+            if (state.neaShared) store.put(state.neaShared, NEA_CACHE_KEY);
+            continue;
+          }
+          const v = state.weatherByKey.get(key);
+          if (v && keptKeys.has(key)) store.put(storableEntry(v), key);
+        }
+        for (const [key] of evicted) store.delete(key);
+      });
+
+      // Re-queue dirty keys if IndexedDB existed but aborted mid-transaction
+      // (for example when iOS suspends the tab), so the next flush retries them.
+      if (saved === false) {
+        for (const key of dirty) {
+          if (key === NEA_CACHE_KEY || keptKeys.has(key)) cacheDirty.add(key);
+        }
+      }
+
+      // Without IndexedDB, keep just the newest few places in localStorage.
+      const fallback = saved
+        ? {}
+        : Object.fromEntries(kept.slice(0, 4).map(([k, v]) => [k, storableEntry(v)]));
+      try {
+        localStorage.setItem(
+          CACHE_KEY,
+          JSON.stringify({
+            v: 2,
+            revGeo: state.revGeoCache,
+            ...(saved ? {} : { byKey: fallback, neaShared: state.neaShared }),
+          })
+        );
+      } catch (_err) {
+        // Ignore storage quota errors
+      }
+    } finally {
+      cacheFlushing = false;
+      if (cacheFlushPending) {
+        cacheFlushPending = false;
+        if (cacheDirty.size) persistCache();
+      }
     }
   }
 
@@ -388,10 +423,12 @@
     if (countryCode) {
       url += `&countryCode=${encodeURIComponent(countryCode)}`;
     }
-    const resp = await fetchWithTimeout(url);
-    if (!resp.ok) return [];
-    const data = await resp.json();
-    return Array.isArray(data?.results) ? data.results : [];
+    try {
+      const data = await fetchJson(url);
+      return Array.isArray(data?.results) ? data.results : [];
+    } catch (_err) {
+      return [];
+    }
   }
 
   async function geocodeCityName(name, countryCode, fallbackQuery) {
@@ -455,11 +492,7 @@
     if (btn && force) btn.textContent = 'Reloading...';
 
     try {
-      const resp = await fetchWithTimeout('./trip-stops.json', { cache: 'no-cache' });
-      if (!resp.ok) {
-        throw new Error(`HTTP ${resp.status}`);
-      }
-      const data = await resp.json();
+      const data = await fetchJson('./trip-stops.json', { cache: 'no-cache' });
       if (!data || !Array.isArray(data.tripStops) || !data.tripStops.length) {
         throw new Error('trip-stops.json contains no stops');
       }
@@ -545,24 +578,59 @@
   // --- Data Fetching Engine ---
   const FETCH_TIMEOUT_MS = 12000;
 
-  // Gives up after `ms` so a weak connection falls back to cached weather
-  // instead of hanging. The timer stays armed while the body downloads;
-  // aborting a finished request does nothing.
-  function fetchWithTimeout(url, options, ms = FETCH_TIMEOUT_MS) {
+  function createDeadlineSignal(ms, userSignal) {
+    if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') {
+      const timeoutSig = AbortSignal.timeout(ms);
+      if (!userSignal) {
+        return { signal: timeoutSig, cleanup() {}, isTimeout: (err) => err?.name === 'TimeoutError' };
+      }
+      if (typeof AbortSignal.any === 'function') {
+        return {
+          signal: AbortSignal.any([userSignal, timeoutSig]),
+          cleanup() {},
+          isTimeout: (err) => err?.name === 'TimeoutError' && !userSignal.aborted,
+        };
+      }
+    }
     const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), ms);
-    return fetch(url, { ...options, signal: ctrl.signal }).catch((err) => {
-      clearTimeout(timer);
-      throw ctrl.signal.aborted ? new Error(`Timed out after ${Math.round(ms / 1000)}s`) : err;
-    });
+    let timedOut = false;
+    const timer = setTimeout(() => {
+      timedOut = true;
+      ctrl.abort();
+    }, ms);
+    const onUserAbort = () => ctrl.abort(userSignal.reason);
+    if (userSignal) {
+      if (userSignal.aborted) ctrl.abort(userSignal.reason);
+      else userSignal.addEventListener('abort', onUserAbort, { once: true });
+    }
+    return {
+      signal: ctrl.signal,
+      cleanup() {
+        clearTimeout(timer);
+        if (userSignal) userSignal.removeEventListener('abort', onUserAbort);
+      },
+      isTimeout: () => timedOut,
+    };
   }
 
-  async function fetchJson(url) {
-    const resp = await fetchWithTimeout(url);
-    if (!resp.ok) {
-      throw new Error(`HTTP ${resp.status}`);
+  // Gives up after `ms` across both headers and JSON body, with no dangling timers.
+  async function fetchJson(url, options, ms = FETCH_TIMEOUT_MS) {
+    const opts = options || {};
+    const { signal, cleanup, isTimeout } = createDeadlineSignal(ms, opts.signal);
+    try {
+      const resp = await fetch(url, { ...opts, signal });
+      if (!resp.ok) {
+        throw new Error(`HTTP ${resp.status}`);
+      }
+      return await resp.json();
+    } catch (err) {
+      if (isTimeout(err)) {
+        throw new Error(`Timed out after ${Math.round(ms / 1000)}s`, { cause: err });
+      }
+      throw err;
+    } finally {
+      cleanup();
     }
-    return resp.json();
   }
 
   async function fetchNeaBundleCached(force) {
@@ -1705,6 +1773,10 @@
 
   function closeModal(id) {
     document.getElementById(id).classList.add('hidden');
+    if (id === 'compare-modal-backdrop' && state.compareAbortCtrl) {
+      state.compareAbortCtrl.abort();
+      state.compareAbortCtrl = null;
+    }
   }
 
   function openCitiesModal() {
@@ -1848,7 +1920,7 @@
     }
   }
 
-  function renderCompareModal() {
+  function renderCompareModal(compareStatus) {
     const listEl = document.getElementById('compare-list');
     clearNode(listEl);
 
@@ -1863,7 +1935,9 @@
 
     for (const item of items) {
       const { city, isGps, idx } = item;
-      const entry = hydrateCachedEntry(state.weatherByKey.get(cityCacheKey(city)));
+      const key = cityCacheKey(city);
+      const entry = hydrateCachedEntry(state.weatherByKey.get(key));
+      const snap = !entry?.consensus ? state.compareByKey.get(key) : null;
       const isSelected = isGps ? state.activeIsGps : !state.activeIsGps && state.activeIndex === idx;
       const card = el('button', `compare-card${isSelected ? ' active' : ''}`);
       card.type = 'button';
@@ -1879,11 +1953,13 @@
       if (compareSub) {
         left.appendChild(el('span', 'compare-dates', compareSub));
       }
-      const tz = entry?.consensus?.timezone || city.tz || 'UTC';
+      const tz = entry?.consensus?.timezone || snap?.timezone || city.tz || 'UTC';
       const clockStr = E.formatLocalTimeOnly(tz, Date.now());
       const condLabel = entry?.consensus
         ? E.describeWmoCode(entry.consensus.now.weatherCode, entry.consensus.now.isDay).shortLabel
-        : 'Tap to load';
+        : snap
+          ? E.describeWmoCode(snap.weatherCode, snap.isDay).shortLabel
+          : 'Tap to load';
       left.appendChild(el('span', 'compare-meta', `${clockStr} · ${condLabel}`));
       card.appendChild(left);
 
@@ -1894,9 +1970,16 @@
         const rainStr = `Rain ${entry.consensus.now.precipProb}%`;
         const srcStr = entry.station?.hasLiveTemp ? entry.station.provider : `${entry.consensus.now.confidence}`;
         right.appendChild(el('div', 'compare-sub', `${rainStr} · ${srcStr}`));
+      } else if (snap) {
+        right.appendChild(el('div', 'compare-temp', E.formatTemp(snap.tempC, state.unit, 1)));
+        const parts = [`Rain ${snap.precipProb}%`];
+        if (isNum(snap.loTempC) && isNum(snap.hiTempC)) {
+          parts.push(`${E.formatTemp(snap.loTempC, state.unit, 0)}/${E.formatTemp(snap.hiTempC, state.unit, 0)}`);
+        }
+        right.appendChild(el('div', 'compare-sub', parts.join(' · ')));
       } else {
         right.appendChild(el('div', 'compare-temp', '--°'));
-        right.appendChild(el('div', 'compare-sub', 'Loading...'));
+        right.appendChild(el('div', 'compare-sub', compareStatus === 'error' ? 'Tap to load' : 'Loading...'));
       }
       card.appendChild(right);
 
@@ -1913,16 +1996,49 @@
   }
 
   async function openCompareModal() {
+    if (state.compareAbortCtrl) {
+      state.compareAbortCtrl.abort();
+      state.compareAbortCtrl = null;
+    }
     renderCompareModal();
     openModal('compare-modal-backdrop');
-    // Fetch uncached cities in gentle batches of 4 so 20+ trip stops load without burst throttling
+
+    const now = Date.now();
     const list = activeCityList().slice(0, E.MAX_CITIES || 30);
-    for (let i = 0; i < list.length; i += 4) {
-      const batch = list.slice(i, i + 4);
-      await Promise.allSettled(
-        batch.map((c) => loadCityWeather(c, false).catch(() => null))
-      );
-      renderCompareModal();
+    const missing = list.filter((city) => {
+      const key = cityCacheKey(city);
+      if (!key) return false;
+      const full = state.weatherByKey.get(key);
+      if (full && !full.offline && now - full.fetchedAt < CACHE_TTL_MS) return false;
+      const snap = state.compareByKey.get(key);
+      if (snap && now - snap.fetchedAt < CACHE_TTL_MS) return false;
+      return true;
+    });
+    if (!missing.length) return;
+
+    const ctrl = new AbortController();
+    state.compareAbortCtrl = ctrl;
+    const lats = missing.map((c) => c.lat.toFixed(4)).join(',');
+    const lons = missing.map((c) => c.lon.toFixed(4)).join(',');
+    const batchUrl =
+      `https://api.open-meteo.com/v1/forecast?latitude=${lats}&longitude=${lons}` +
+      '&current=temperature_2m,weather_code,is_day' +
+      '&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max,weather_code' +
+      '&models=best_match&timezone=auto&forecast_days=1';
+
+    try {
+      const data = await fetchJson(batchUrl, { signal: ctrl.signal });
+      if (ctrl.signal.aborted) return;
+      const parsed = E.parseCompareBatchResponse(data, missing, Date.now());
+      for (const snap of parsed) {
+        const key = cityCacheKey(snap.city);
+        if (key) state.compareByKey.set(key, snap);
+      }
+      renderCompareModal('done');
+    } catch (_err) {
+      if (!ctrl.signal.aborted) renderCompareModal('error');
+    } finally {
+      if (state.compareAbortCtrl === ctrl) state.compareAbortCtrl = null;
     }
   }
 

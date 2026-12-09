@@ -119,10 +119,10 @@ a {
   position: sticky;
   top: 0;
   z-index: 500;
-  background: rgba(8, 15, 32, 0.56);
+  background: rgba(8, 15, 32, 0.28);
   backdrop-filter: saturate(180%) blur(20px);
   -webkit-backdrop-filter: saturate(180%) blur(20px);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
   padding: max(8px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) 8px max(12px, env(safe-area-inset-left));
 }
 
@@ -273,8 +273,8 @@ a {
   min-height: 36px;
   padding: 6px 12px;
   border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.1);
   color: var(--text-soft);
   font-size: 13px;
   font-weight: 600;
@@ -441,10 +441,10 @@ a {
 .card-title {
   margin: 0;
   font-size: 12px;
-  font-weight: 700;
+  font-weight: 600;
   text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--text-soft);
+  letter-spacing: 0.05em;
+  color: rgba(255, 255, 255, 0.62);
 }
 
 .card-meta, .card-badge {
@@ -879,31 +879,42 @@ a {
 .cond-tile {
   background: var(--card-bg);
   border: 1px solid var(--card-border);
-  border-radius: 16px;
-  padding: 13px 14px;
+  border-radius: var(--radius);
+  padding: 13px 15px 14px;
   backdrop-filter: blur(16px);
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 6px;
+  min-height: 112px;
+}
+
+.cond-tile:last-child:nth-child(odd) {
+  grid-column: span 2;
+  min-height: 0;
 }
 
 .cond-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   font-size: 11px;
-  font-weight: 700;
+  font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.04em;
-  color: var(--text-muted);
+  color: rgba(255, 255, 255, 0.62);
 }
 
 .cond-value {
-  font-size: 20px;
-  font-weight: 700;
+  font-size: 26px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
   font-variant-numeric: tabular-nums;
   line-height: 1.15;
 }
 
 .cond-detail {
-  font-size: 12px;
+  margin-top: auto;
+  font-size: 13px;
   color: var(--text-soft);
   line-height: 1.35;
 }
@@ -945,7 +956,8 @@ a {
 .attr-footer {
   text-align: center;
   font-size: 11px;
-  color: var(--text-muted);
+  color: rgba(255, 255, 255, 0.72);
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.25);
   padding: 6px 8px;
 }
 
@@ -1344,16 +1356,6 @@ body::after {
   background: radial-gradient(120% 60% at 85% -10%, var(--glow) 0%, transparent 55%);
 }
 
-.topbar {
-  background: rgba(8, 15, 32, 0.28);
-  border-bottom-color: rgba(255, 255, 255, 0.08);
-}
-
-.city-pill {
-  background: rgba(255, 255, 255, 0.1);
-  border-color: rgba(255, 255, 255, 0.14);
-}
-
 /* Hero: sits directly on the sky, centred like the native Weather app */
 .hero-card {
   text-align: center;
@@ -1474,14 +1476,7 @@ body::after {
   color: #D1FAE5;
 }
 
-/* Section titles */
-.card-title {
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.05em;
-  color: rgba(255, 255, 255, 0.62);
-}
-
+/* Section dividers */
 .card-head,
 .date-strip-bar {
   padding-bottom: 9px;
@@ -1674,43 +1669,6 @@ body::after {
 
 .hourly-svg {
   display: block;
-}
-
-/* Condition tiles */
-.cond-tile {
-  border-radius: var(--radius);
-  padding: 13px 15px 14px;
-  gap: 6px;
-  min-height: 112px;
-}
-
-.cond-tile:last-child:nth-child(odd) {
-  grid-column: span 2;
-  min-height: 0;
-}
-
-.cond-label {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  font-weight: 600;
-  color: rgba(255, 255, 255, 0.62);
-}
-
-.cond-value {
-  font-size: 26px;
-  font-weight: 500;
-  letter-spacing: -0.01em;
-}
-
-.cond-detail {
-  margin-top: auto;
-  font-size: 13px;
-}
-
-.attr-footer {
-  color: rgba(255, 255, 255, 0.72);
-  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.25);
 }
 
 @media (min-width: 860px) {
