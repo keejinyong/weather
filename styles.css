@@ -1302,6 +1302,12 @@ a {
   text-align: center;
 }
 
+.toast.is-tappable {
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
 
 /* ===== Visual refresh (Dec 2026) ===== */
 

@@ -594,3 +594,49 @@ test('buildLayeringAdvice adapts across Patagonia gales, Atacama swings/altitude
 });
 
 
+test('flattenCurrent reads model-suffixed current fields so dew point, cloud and night show up', () => {
+  // Unsuffixed wins, then best_match, then the first other model with a value.
+  const flat = E.flattenCurrent({
+    time: '2026-12-09T22:15',
+    temperature_2m: 12.3,
+    temperature_2m_best_match: 99,
+    dew_point_2m_best_match: null,
+    dew_point_2m_ecmwf_ifs: 4.2,
+    dew_point_2m_gfs_seamless: 5.9,
+    cloud_cover_best_match: 64,
+    cloud_cover_icon_seamless: 10,
+    wind_speed_10m_ecmwf_aifs025_single: 30.5,
+    is_day_best_match: 0,
+  });
+  assert.equal(flat.time, '2026-12-09T22:15');
+  assert.equal(flat.temperature_2m, 12.3);
+  assert.equal(flat.dew_point_2m, 4.2);
+  assert.equal(flat.cloud_cover, 64);
+  assert.equal(flat.wind_speed_10m, 30.5);
+  assert.equal(flat.is_day, 0);
+  assert.deepEqual(E.flattenCurrent(null), {});
+
+  // End to end: a suffixed current block feeds the consensus "now" fields.
+  const times = makeHourlyTimes('2026-12-09T00', 24);
+  const models = ['best_match', 'ecmwf_ifs', 'ecmwf_aifs025_single', 'icon_seamless', 'gfs_seamless'];
+  const hourly = { time: times };
+  const current = { time: '2026-12-09T22:15' };
+  models.forEach((m, i) => {
+    hourly[`temperature_2m_${m}`] = times.map(() => 8 + i * 0.3);
+    hourly[`is_day_${m}`] = times.map((t) => (Number(t.slice(11, 13)) >= 6 && Number(t.slice(11, 13)) < 20 ? 1 : 0));
+    Object.assign(current, {
+      [`temperature_2m_${m}`]: 8 + i * 0.3,
+      [`dew_point_2m_${m}`]: 3.1,
+      [`cloud_cover_${m}`]: 72,
+      [`surface_pressure_${m}`]: 1004.4,
+      [`wind_gusts_10m_${m}`]: 55.2,
+      [`is_day_${m}`]: 0,
+    });
+  });
+  const c = E.computeMultiModelConsensus({ timezone: 'UTC', hourly, current }, Date.parse('2026-12-09T22:15:00Z'));
+  assert.equal(c.now.dewPointC, 3.1);
+  assert.equal(c.now.cloudCoverPct, 72);
+  assert.equal(c.now.pressureHpa, 1004);
+  assert.equal(c.now.windGustsKmh, 55.2);
+  assert.equal(c.now.isDay, false);
+});
