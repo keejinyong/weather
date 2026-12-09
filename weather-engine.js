@@ -1473,6 +1473,52 @@
     };
   }
 
+  // Open-Meteo returns a single object for 1 coordinate pair and an array for
+  // 2+ comma-separated coordinates. Normalize both into compact compare rows.
+  function parseCompareBatchResponse(rawJson, cities, nowMs) {
+    if (!rawJson || !Array.isArray(cities) || !cities.length) return [];
+    const items = Array.isArray(rawJson) ? rawJson : [rawJson];
+    const fetchedAt = isNum(nowMs) ? nowMs : Date.now();
+    const out = [];
+    const count = Math.min(items.length, cities.length);
+    for (let i = 0; i < count; i++) {
+      const item = items[i];
+      const city = cities[i];
+      if (!item || typeof item !== 'object' || !city) continue;
+      const cur = flattenCurrent(item.current);
+      const daily = item.daily || {};
+      const hiArr = pickSeries(daily, 'temperature_2m_max', 'best_match');
+      const loArr = pickSeries(daily, 'temperature_2m_min', 'best_match');
+      const probArr = pickSeries(daily, 'precipitation_probability_max', 'best_match');
+      const codeArr = pickSeries(daily, 'weather_code', 'best_match');
+
+      const hiTempC = hiArr && isNum(hiArr[0]) ? round1(hiArr[0]) : null;
+      const loTempC = loArr && isNum(loArr[0]) ? round1(loArr[0]) : null;
+      const tempC = isNum(cur.temperature_2m) ? round1(cur.temperature_2m) : hiTempC;
+      const precipProb = probArr && isNum(probArr[0]) ? Math.round(probArr[0]) : 0;
+      const weatherCode = isNum(cur.weather_code)
+        ? cur.weather_code
+        : codeArr && isNum(codeArr[0])
+          ? codeArr[0]
+          : 0;
+      const isDay = cur.is_day !== undefined && cur.is_day !== null ? Boolean(cur.is_day) : true;
+      if (!isNum(tempC) && !isNum(hiTempC) && !isNum(loTempC)) continue;
+
+      out.push({
+        city,
+        fetchedAt,
+        timezone: item.timezone || city.tz || 'UTC',
+        tempC,
+        hiTempC,
+        loTempC,
+        precipProb,
+        weatherCode,
+        isDay,
+      });
+    }
+    return out;
+  }
+
   return {
     MAX_CITIES,
     MODEL_DEFS,
@@ -1498,6 +1544,7 @@
     flattenCurrent,
     computeMultiModelConsensus,
     parseMinutely15,
+    parseCompareBatchResponse,
     parseNeaSingapore,
     parseNwsObservation,
     parseNwsAlerts,
