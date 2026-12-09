@@ -340,6 +340,23 @@
     return null;
   }
 
+  // With several models, Open-Meteo can suffix every `current` field with the
+  // model id (temperature_2m_best_match). Return plain names, keeping any
+  // unsuffixed value, then best_match, then the first other model with a value.
+  function flattenCurrent(current) {
+    if (!current || typeof current !== 'object') return {};
+    const out = { ...current };
+    for (const { id } of MODEL_DEFS) {
+      const suffix = `_${id}`;
+      for (const [key, value] of Object.entries(current)) {
+        if (!key.endsWith(suffix) || value === null || value === undefined) continue;
+        const base = key.slice(0, -suffix.length);
+        if (out[base] === null || out[base] === undefined) out[base] = value;
+      }
+    }
+    return out;
+  }
+
   function detectBestMatchAlias(hourly) {
     const bm = pickSeries(hourly, 'temperature_2m', 'best_match');
     if (!bm || !bm.length) return { aliasedTo: null, label: MODEL_DEFS[0].label };
@@ -412,7 +429,7 @@
 
     const hourly = openMeteoJson.hourly;
     const dailyRaw = openMeteoJson.daily || {};
-    const currentRaw = openMeteoJson.current || {};
+    const currentRaw = flattenCurrent(openMeteoJson.current);
     const tz = openMeteoJson.timezone || 'UTC';
     const times = hourly.time;
 
@@ -1478,6 +1495,7 @@
     uvCategory,
     aqiCategory,
     detectBestMatchAlias,
+    flattenCurrent,
     computeMultiModelConsensus,
     parseMinutely15,
     parseNeaSingapore,
