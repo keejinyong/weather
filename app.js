@@ -779,6 +779,18 @@
   }
 
   // --- Geolocation + Reverse Geocoding ---
+  let regionNames = null;
+  function countryNameFromCode(code) {
+    const cc = String(code || '').trim().toUpperCase();
+    if (!/^[A-Z]{2}$/.test(cc)) return '';
+    try {
+      regionNames = regionNames || new Intl.DisplayNames(['en'], { type: 'region' });
+      return regionNames.of(cc) || '';
+    } catch (_err) {
+      return '';
+    }
+  }
+
   async function reverseGeocode(lat, lon) {
     const key = `${lat.toFixed(2)},${lon.toFixed(2)}`;
     if (state.revGeoCache[key]) return state.revGeoCache[key];
@@ -997,7 +1009,12 @@
     if (isNum(entry?.consensus?.elevationM) && entry.consensus.elevationM >= 500) {
       subParts.push(`${entry.consensus.elevationM}m`);
     }
-    subEl.textContent = subParts.join(' · ') || `${city.lat.toFixed(2)}, ${city.lon.toFixed(2)}`;
+    if (!subParts.length) {
+      const country = countryNameFromCode(city.countryCode);
+      if (country && country !== city.name) subParts.push(country);
+    }
+    if (city.source === 'gps' || city.id === 'gps') subParts.unshift('Your location');
+    subEl.textContent = subParts.join(' · ');
 
     const tz = entry?.consensus?.timezone || city.tz || 'UTC';
     clockEl.textContent = E.formatLocalClock(tz, Date.now());
@@ -1226,14 +1243,28 @@
     const slots = entry.minutely15 || [];
     const wetSlots = slots.filter((s) => (s.precipMm || 0) >= 0.05);
     const nea = entry.station?.provider === 'NEA Singapore' ? entry.station : null;
-    const hasNeaRain = Boolean(nea && (nea.forecast2h || (isNum(nea.rainfallMm) && nea.rainfallMm > 0)));
+    const neaForecast = nea?.forecast2h?.forecast || '';
+    const hasNeaRain = Boolean(
+      nea && (/rain|shower|thunder|drizzle/i.test(neaForecast) || (isNum(nea.rainfallMm) && nea.rainfallMm > 0))
+    );
+    clearNode(barsWrap);
+
+    // Dry days get a single line instead of a full card of empty bars.
     if (!wetSlots.length && !hasNeaRain) {
-      card.classList.add('hidden');
+      if (!slots.length && !neaForecast) {
+        card.classList.add('hidden');
+        return;
+      }
+      card.classList.remove('hidden');
+      card.classList.add('is-dry');
+      neaEl.classList.add('hidden');
+      summaryEl.textContent = neaForecast
+        ? `No rain in the next 2 hours · NEA: ${neaForecast}`
+        : 'No rain in the next 2 hours';
       return;
     }
 
-    card.classList.remove('hidden');
-    clearNode(barsWrap);
+    card.classList.remove('hidden', 'is-dry');
 
     const maxMm = Math.max(1.5, ...slots.map((s) => s.precipMm || 0));
     if (!wetSlots.length) {
