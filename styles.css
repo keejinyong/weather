@@ -660,6 +660,20 @@ a {
   line-height: 1.4;
 }
 
+/* Dry: one line, no bars */
+.nowcast-card.is-dry {
+  padding-top: 12px;
+  padding-bottom: 12px;
+}
+.nowcast-card.is-dry .card-head,
+.nowcast-card.is-dry .nowcast-bars {
+  display: none;
+}
+.nowcast-card.is-dry .nowcast-summary {
+  margin: 0;
+  font-size: 14px;
+}
+
 /* Hourly Precision */
 /* Multi-Model Consensus Disclosure */
 .models-disclosure {
