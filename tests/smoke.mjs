@@ -321,6 +321,10 @@ async function run() {
       temp: document.getElementById('hero-temp')?.textContent?.trim() || '',
       days: document.querySelectorAll('#date-pills .day-row').length,
       tiles: document.querySelectorAll('#conditions-grid .cond-tile').length,
+      briefingVisible: !document.getElementById('briefing-card')?.classList.contains('hidden'),
+      briefingHeadline: document.getElementById('briefing-headline')?.textContent?.trim() || '',
+      briefingExpect: document.getElementById('briefing-expect')?.textContent?.trim() || '',
+      briefingPrepare: document.getElementById('briefing-prepare')?.textContent?.trim() || '',
       nowcastDry: document.getElementById('nowcast-card')?.classList.contains('is-dry') || false,
       trailVisible: !document.getElementById('trail-card')?.classList.contains('hidden'),
       trailCols: document.querySelectorAll('#trail-table thead th').length,
@@ -334,6 +338,10 @@ async function run() {
     assert.ok(state.temp && state.temp !== '--°', `Hero temp failed to render: ${JSON.stringify(state)}`);
     assert.equal(state.days, 10, `Expected 10 forecast rows, got ${state.days}`);
     assert.ok(state.tiles >= 4, `Expected condition tiles, got ${state.tiles}`);
+    assert.equal(state.briefingVisible, true, 'Expected Daily Summary card visible');
+    assert.ok(state.briefingHeadline.length > 8, `Expected briefing headline, got: ${state.briefingHeadline}`);
+    assert.ok(state.briefingExpect.length > 20, `Expected briefing forecast copy, got: ${state.briefingExpect}`);
+    assert.ok(state.briefingPrepare.includes('How to prepare:'), `Expected briefing prepare copy, got: ${state.briefingPrepare}`);
     assert.equal(state.nowcastDry, true, 'Expected dry single-line nowcast');
     assert.equal(state.trailVisible, true, 'Expected Wind & Mountain card visible');
     assert.ok(state.trailCols >= 9, `Expected 3h columns in Wind & Mountain table, got ${state.trailCols}`);
@@ -341,6 +349,12 @@ async function run() {
     assert.equal(state.modelRows, 8, `Expected 8 models in consensus table, got ${state.modelRows}`);
     assert.equal(state.startupIframes, 0, 'Expected 0 provider iframes before disclosure is opened');
     assert.ok(state.cls < 0.15, `CLS too high: ${state.cls}`);
+
+    // Selecting Tomorrow updates the Daily Summary title cleanly, then switch back to Today
+    await evalJs(`document.querySelectorAll('#date-pills .day-row')[1].click()`);
+    const tomorrowTitle = await evalJs(`document.getElementById('briefing-title')?.textContent?.trim() || ''`);
+    assert.match(tomorrowTitle, /Tomorrow Summary|Summary/, `Expected future day summary title, got: ${tomorrowTitle}`);
+    await evalJs(`document.getElementById('back-today-btn').click()`);
 
     // Switch Wind & Mountain tab to GFS 13km (Windguru)
     await evalJs(`document.querySelectorAll('#trail-model-tabs .seg-pill')[1].click()`);
