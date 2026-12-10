@@ -1313,7 +1313,15 @@
     const summaryEl = document.getElementById('nowcast-summary');
     const neaEl = document.getElementById('nowcast-nea');
 
-    if (!entry || !ctx || !ctx.hero.isToday) {
+    if (!entry || !ctx) {
+      card.classList.remove('hidden');
+      card.classList.add('is-dry');
+      neaEl.classList.add('hidden');
+      summaryEl.textContent = 'Checking next 2 hours...';
+      return;
+    }
+
+    if (!ctx.hero.isToday) {
       card.classList.add('hidden');
       return;
     }
@@ -2277,7 +2285,13 @@
     if (!card) return;
 
     if (!entry?.consensus || !ctx) {
-      card.classList.add('hidden');
+      card.className = 'card briefing-card is-loading';
+      titleEl.textContent = "Today's Summary";
+      badgeEl.textContent = 'Loading';
+      headlineEl.textContent = "Preparing today's forecast...";
+      expectEl.textContent = 'Pulling 8 weather models for temperature, rain timing, wind gusts, and layers.';
+      clearNode(prepareEl);
+      prepareEl.classList.add('hidden');
       return;
     }
 

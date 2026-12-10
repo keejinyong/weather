@@ -257,6 +257,7 @@ a {
   display: flex;
   align-items: center;
   gap: 7px;
+  min-height: 38px;
   overflow-x: auto;
   scrollbar-width: none;
   padding-bottom: 2px;
@@ -1384,6 +1385,7 @@ body::after {
   font-weight: 600;
   color: var(--text-soft);
   font-variant-numeric: tabular-nums;
+  min-height: 16px;
 }
 
 .source-pill {
@@ -1421,6 +1423,7 @@ body::after {
   margin: 4px 0 0;
   font-size: 13px;
   color: var(--text-soft);
+  min-height: 16px;
 }
 
 .hero-temp {
@@ -1471,6 +1474,7 @@ body::after {
   font-weight: 500;
   white-space: pre;
   font-variant-numeric: tabular-nums;
+  min-height: 22px;
 }
 
 .hero-station-note {
@@ -1615,6 +1619,7 @@ body::after {
   scrollbar-width: none;
   margin: 0 -16px;
   padding: 6px 16px 0;
+  min-height: 162px;
   -webkit-overflow-scrolling: touch;
 }
 
@@ -2139,6 +2144,7 @@ body::after {
   display: flex;
   flex-direction: column;
   gap: 8px;
+  min-height: 224px;
   border-left: 3px solid rgba(56, 189, 248, 0.55);
 }
 
