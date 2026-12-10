@@ -2134,3 +2134,71 @@ body::after {
   white-space: nowrap;
 }
 
+/* ===== Natural-Language Daily Summary Card ===== */
+.briefing-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border-left: 3px solid rgba(56, 189, 248, 0.55);
+}
+
+.briefing-card.tone-gale {
+  border-left-color: rgba(248, 113, 113, 0.85);
+}
+
+.briefing-card.tone-wind {
+  border-left-color: rgba(251, 191, 36, 0.80);
+}
+
+.briefing-card.tone-wet {
+  border-left-color: rgba(56, 189, 248, 0.80);
+}
+
+.briefing-card.tone-calm {
+  border-left-color: rgba(52, 211, 153, 0.72);
+}
+
+.briefing-head {
+  margin-bottom: 0;
+}
+
+.briefing-badge {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  color: var(--text-main);
+  white-space: nowrap;
+}
+
+.briefing-headline {
+  margin: 2px 0 0;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+  color: var(--text-main);
+}
+
+.briefing-copy,
+.briefing-prepare {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--text-soft);
+}
+
+.briefing-prepare {
+  padding-top: 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.10);
+  color: var(--text-main);
+}
+
+.briefing-prepare-lead {
+  font-weight: 700;
+  color: #BAE6FD;
+  margin-right: 5px;
+}
+
+

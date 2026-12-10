@@ -883,4 +883,127 @@ test('Windy, Meteoblue, and Windguru embed URL builders validate inputs and map 
   assert.ok(unmappedLinks.windguru.startsWith('https://www.windguru.cz/map/?lat=0.000&lon=-140.000'));
 });
 
+test('buildDayBriefing generates natural-language temperature, rain, wind, and layering guidance', () => {
+  // 1. Patagonia gale + afternoon rain + wide gust spread
+  const gale = E.buildDayBriefing({
+    hero: {
+      isToday: true,
+      date: '2026-12-12',
+      primaryTempC: 7,
+      feelsLikeC: 2,
+      hiTempC: 10,
+      loTempC: 4,
+      precipProb: 75,
+      precipMm: 8.4,
+      confidence: 'moderate',
+      daySummary: {
+        precipProb: 75,
+        precipMm: 8.4,
+        windMaxKmh: 46,
+        windGustsMaxKmh: 74,
+        windGustsMinModelKmh: 50,
+        windGustsPeakModelKmh: 82,
+        windDirectionDeg: 285,
+        uvIndexMax: 5,
+        freezingLevelMinM: 1200,
+        weatherCode: 63,
+      },
+      airQuality: { uvIndex: 4 },
+    },
+    consensus: {
+      elevationM: 574,
+      now: { time: '2026-12-12T08:00', hourIndex: 0, windKmh: 38, windGustsKmh: 62, windDirectionDeg: 285, weatherCode: 63 },
+      hourly: [
+        { time: '2026-12-12T12:00', date: '2026-12-12', hourLabel: '12:00', feelsLikeC: 1, windKmh: 42, windGustsKmh: 68, precipProb: 60, precipMm: 1.5, weatherCode: 63 },
+        { time: '2026-12-12T15:00', date: '2026-12-12', hourLabel: '15:00', feelsLikeC: 0, windKmh: 46, windGustsKmh: 74, precipProb: 75, precipMm: 2.2, weatherCode: 63 },
+      ],
+      trailSlots: [],
+    },
+    station: null,
+    minutely15: [],
+    unit: 'c',
+    todayDate: '2026-12-12',
+  });
+  assert.equal(gale.tone, 'gale');
+  assert.match(gale.headline, /Cold.*steady rain.*gale gusts/i);
+  assert.match(gale.expectText, /4° to 10°/);
+  assert.match(gale.expectText, /74 km\/h from the WNW, strongest around 15:00/);
+  assert.match(gale.expectText, /0°C level dropping near 1200m/);
+  assert.match(gale.expectText, /Models disagree on peak wind strength/);
+  assert.match(gale.prepareText, /waterproof hardshell/i);
+  assert.match(gale.prepareText, /waterproof footwear/i);
+  assert.equal(gale.expectText.includes('\u2014'), false);
+  assert.equal(gale.prepareText.includes('+'), false);
+
+  // 2. High-altitude big swing future day (Atacama / Uyuni) in Fahrenheit
+  const swing = E.buildDayBriefing({
+    hero: {
+      isToday: false,
+      date: '2027-01-15',
+      primaryTempC: 21,
+      hiTempC: 21,
+      loTempC: 2,
+      precipProb: 10,
+      precipMm: 0,
+      confidence: 'high',
+      daySummary: { precipProb: 10, precipMm: 0, windMaxKmh: 16, windGustsMaxKmh: 22, uvIndexMax: 12, weatherCode: 0 },
+      airQuality: { uvIndex: 12 },
+    },
+    consensus: {
+      elevationM: 3656,
+      now: { hourIndex: 0 },
+      hourly: [
+        { time: '2027-01-15T06:00', date: '2027-01-15', hourLabel: '06:00', feelsLikeC: 1, windKmh: 10, windGustsKmh: 14, precipProb: 5, precipMm: 0, weatherCode: 0 },
+        { time: '2027-01-15T15:00', date: '2027-01-15', hourLabel: '15:00', feelsLikeC: 20, windKmh: 16, windGustsKmh: 22, precipProb: 5, precipMm: 0, weatherCode: 0 },
+      ],
+      trailSlots: [],
+    },
+    station: null,
+    minutely15: [],
+    unit: 'f',
+    todayDate: '2027-01-10',
+  });
+  assert.equal(swing.tone, 'calm');
+  assert.equal(swing.dayLabel, 'Fri, 15 Jan');
+  assert.match(swing.headline, /Cold morning, mild afternoon, mostly dry with light winds/i);
+  assert.match(swing.expectText, /34°F temperature swing from 36° early to 70° by afternoon/);
+  assert.match(swing.prepareText, /pack a thermal base/i);
+  assert.match(swing.prepareText, /SPF 50 with sunglasses \(UV 12\)/);
+  assert.match(swing.prepareText, /3656m altitude/);
+  assert.equal(swing.prepareText.includes('+'), false);
+  assert.equal(swing.prepareText.includes('&'), false);
+
+  // 3. Hot humid tropical day
+  const tropical = E.buildDayBriefing({
+    hero: {
+      isToday: true,
+      date: '2026-12-10',
+      primaryTempC: 31,
+      feelsLikeC: 36,
+      hiTempC: 32,
+      loTempC: 26,
+      precipProb: 10,
+      precipMm: 0,
+      confidence: 'high',
+      daySummary: { precipProb: 10, precipMm: 0, windMaxKmh: 12, windGustsMaxKmh: 18, uvIndexMax: 9, weatherCode: 1 },
+      airQuality: { uvIndex: 9 },
+    },
+    consensus: {
+      elevationM: 15,
+      now: { time: '2026-12-10T12:00', hourIndex: 0, windKmh: 10, windGustsKmh: 18, dewPointC: 24, weatherCode: 1 },
+      hourly: [],
+      trailSlots: [],
+    },
+    station: null,
+    minutely15: [],
+    unit: 'c',
+    todayDate: '2026-12-10',
+  });
+  assert.match(tropical.headline, /Hot and humid, mostly dry with light winds/i);
+  assert.match(tropical.expectText, /feeling closer to 36° in the humidity/);
+  assert.match(tropical.prepareText, /quick-dry fabrics/i);
+  assert.equal(E.buildDayBriefing({ hero: null, consensus: null }), null);
+});
+
+
 
