@@ -702,3 +702,185 @@ test('parseCompareBatchResponse handles single object, multi-city array, and mod
   assert.deepEqual(E.parseCompareBatchResponse(null, cities), []);
 });
 
+test('8-model consensus parses gusts, circular wind direction, cloud layers, UV, freezing level, and trailSlots', () => {
+  const times = makeHourlyTimes('2026-12-12T00', 48);
+  const days = ['2026-12-12', '2026-12-13'];
+  const models = [
+    'best_match',
+    'ecmwf_ifs',
+    'ecmwf_aifs025_single',
+    'icon_seamless',
+    'gfs_seamless',
+    'ukmo_global_deterministic_10km',
+    'gem_global',
+    'meteofrance_arpege_world',
+  ];
+  const hourly = { time: times };
+  const daily = { time: days };
+  const current = { time: '2026-12-12T09:00', is_day: 1 };
+
+  models.forEach((m, idx) => {
+    hourly[`temperature_2m_${m}`] = times.map(() => 7 + idx * 0.4);
+    hourly[`apparent_temperature_${m}`] = times.map(() => 3 + idx * 0.3);
+    hourly[`precipitation_probability_${m}`] = times.map(() => 30);
+    hourly[`precipitation_${m}`] = times.map((_, i) => (i === 12 ? 0 : 0.6));
+    hourly[`weather_code_${m}`] = times.map(() => 2);
+    hourly[`wind_speed_10m_${m}`] = times.map(() => 32 + idx * 2);
+    // AIFS has no gusts; other 7 models do
+    hourly[`wind_gusts_10m_${m}`] = times.map(() => (m === 'ecmwf_aifs025_single' ? null : 55 + idx * 3));
+    // Wrap-around near North (355 and 5 should average near 0/360)
+    hourly[`wind_direction_10m_${m}`] = times.map(() => (idx % 2 === 0 ? 355 : 5));
+    hourly[`cloud_cover_${m}`] = times.map((_, i) => (i === 12 ? 15 : 80));
+    hourly[`cloud_cover_low_${m}`] = times.map((_, i) => (i === 12 ? 10 : 75));
+    hourly[`cloud_cover_mid_${m}`] = times.map(() => 40);
+    hourly[`cloud_cover_high_${m}`] = times.map(() => 30);
+    hourly[`is_day_${m}`] = times.map((_, i) => (i % 24 >= 6 && i % 24 <= 21 ? 1 : 0));
+    if (m === 'best_match' || m === 'gfs_seamless') {
+      hourly[`uv_index_${m}`] = times.map((_, i) => (i % 24 === 12 ? 8.2 : 1.0));
+    }
+    if (m === 'best_match' || m === 'gfs_seamless' || m === 'icon_seamless') {
+      hourly[`freezing_level_height_${m}`] = times.map(() => 1450);
+    }
+
+    daily[`temperature_2m_max_${m}`] = days.map(() => 11 + idx * 0.3);
+    daily[`temperature_2m_min_${m}`] = days.map(() => 4 + idx * 0.2);
+    daily[`precipitation_probability_max_${m}`] = days.map(() => 40);
+    daily[`precipitation_sum_${m}`] = days.map(() => 2.5);
+    daily[`weather_code_${m}`] = days.map(() => 2);
+    daily[`wind_speed_10m_max_${m}`] = days.map(() => 40 + idx);
+    daily[`wind_gusts_10m_max_${m}`] = days.map(() => (m === 'ecmwf_aifs025_single' ? null : 64 + idx * 2));
+    daily[`wind_direction_10m_dominant_${m}`] = days.map(() => 280);
+    daily[`uv_index_max_${m}`] = days.map(() => (m === 'best_match' ? 8.2 : null));
+  });
+
+  const c = E.computeMultiModelConsensus(
+    { timezone: 'America/Punta_Arenas', elevation: 574, current, hourly, daily },
+    Date.parse('2026-12-12T09:00:00-03:00')
+  );
+
+  assert.equal(c.now.models.length, 8);
+  assert.equal(c.now.windDirectionDeg === 0 || c.now.windDirectionDeg === 360, true);
+  assert.equal(E.windCompassLabel(c.now.windDirectionDeg), 'N');
+  assert.equal(E.windCompassLabel(285), 'WNW');
+  assert.ok(c.now.windGustsKmh >= 60);
+  assert.equal(c.now.freezingLevelM, 1450);
+  assert.equal(c.daily[0].windDirectionDeg, 280);
+  assert.ok(c.daily[0].windGustsMaxKmh >= 68);
+  assert.equal(c.daily[0].freezingLevelMinM, 1450);
+
+  // Trail 3-hour slots switch cleanly between consensus, GFS 13km, ECMWF 9km, and ICON
+  assert.equal(c.trailSlots.length, 16);
+  const consView = E.getTrailViewRows(c, { selectedDate: '2026-12-12', isToday: true, modelId: 'consensus' });
+  assert.deepEqual(consView.availableModels, ['consensus', 'gfs_seamless', 'ecmwf_ifs', 'icon_seamless']);
+  assert.equal(consView.summary.bestClearSlot.hourLabel, '12:00');
+  assert.equal(consView.summary.bestClearSlot.cloudPct, 10);
+
+  const gfsView = E.getTrailViewRows(c, { selectedDate: '2026-12-12', isToday: false, modelId: 'gfs_seamless' });
+  assert.equal(gfsView.modelId, 'gfs_seamless');
+  assert.equal(gfsView.rows.length, 8);
+  assert.equal(gfsView.rows[0].gustKmh, 55 + 4 * 3);
+  assert.equal(gfsView.rows[4].uvIndex, 8.2);
+
+  // Backward-compatible fallback on legacy cached entries lacking trailSlots
+  const legacyConsensus = { ...c, trailSlots: undefined };
+  const legacyView = E.getTrailViewRows(legacyConsensus, { selectedDate: '2026-12-12', isToday: false, modelId: 'gfs_seamless' });
+  assert.equal(legacyView.modelId, 'consensus');
+  assert.equal(legacyView.rows.length, 8);
+});
+
+test('buildLayeringAdvice accounts for future-day gusts and gustSeverityTone classifies Patagonia thresholds', () => {
+  assert.equal(E.gustSeverityTone(20), 'calm');
+  assert.equal(E.gustSeverityTone(38), 'breezy');
+  assert.equal(E.gustSeverityTone(58), 'strong');
+  assert.equal(E.gustSeverityTone(78), 'gale');
+
+  const futureGale = E.buildLayeringAdvice({
+    hero: {
+      isToday: false,
+      date: '2026-12-14',
+      primaryTempC: 12,
+      hiTempC: 12,
+      loTempC: 6,
+      precipProb: 15,
+      precipMm: 0,
+      daySummary: { precipProb: 15, precipMm: 0, windMaxKmh: 28, windGustsMaxKmh: 68, uvIndexMax: 5, weatherCode: 2 },
+      airQuality: { uvIndex: 5 },
+    },
+    consensus: {
+      elevationM: 574,
+      now: { hourIndex: 0 },
+      hourly: [{ date: '2026-12-14', feelsLikeC: 4, windKmh: 28, windGustsKmh: 68, precipProb: 10, weatherCode: 2 }],
+    },
+    station: null,
+    unit: 'c',
+  });
+  assert.match(futureGale.layers.find((l) => l.slot === 'Shell')?.item || '', /Windproof shell/i);
+  assert.ok(futureGale.chips.some((c) => /Gusts 68 km\/h/.test(c.label)));
+});
+
+test('Windy, Meteoblue, and Windguru embed URL builders validate inputs and map Patagonia spots', () => {
+  // Windy embed
+  const windyUrl = E.buildWindyEmbedUrl({
+    lat: -51.0389,
+    lon: -73.1244,
+    overlay: 'gust',
+    product: 'ecmwf',
+    unit: 'c',
+  });
+  assert.ok(windyUrl.startsWith('https://embed.windy.com/embed.html?'));
+  assert.ok(windyUrl.includes('overlay=gust'));
+  assert.ok(windyUrl.includes('product=ecmwf'));
+  assert.ok(windyUrl.includes('lat=-51.039'));
+  assert.ok(windyUrl.includes('detail=true'));
+  // Invalid overlay/product fall back to safe defaults; bad coords return empty
+  const windySanitized = E.buildWindyEmbedUrl({ lat: 40.71, lon: -74.0, overlay: 'bad<script>', product: 'evil', unit: 'f' });
+  assert.ok(windySanitized.includes('overlay=gust'));
+  assert.ok(windySanitized.includes('product=ecmwf'));
+  assert.ok(windySanitized.includes('metricWind=mph'));
+  assert.equal(E.buildWindyEmbedUrl({ lat: 99, lon: 0, overlay: 'wind', product: 'gfs', unit: 'c' }), '');
+
+  // Meteoblue uses signed N/E slug (-51.039N-73.124E), never S/W
+  assert.equal(E.buildMeteoblueCoordSlug(-51.0389, -73.1244), '-51.039N-73.124E');
+  const mbThree = E.buildMeteoblueEmbedUrl({ lat: -51.0389, lon: -73.1244, view: 'three', unit: 'c' });
+  assert.ok(mbThree.startsWith('https://www.meteoblue.com/en/weather/widget/three/-51.039N-73.124E?'));
+  assert.ok(mbThree.includes('layout=dark'));
+  assert.ok(mbThree.includes('tempunit=CELSIUS'));
+  const mbDailyF = E.buildMeteoblueEmbedUrl({ lat: 40.713, lon: -73.9934, view: 'daily', unit: 'f' });
+  assert.ok(mbDailyF.startsWith('https://www.meteoblue.com/en/weather/widget/daily/40.713N-73.993E?'));
+  assert.ok(mbDailyF.includes('tempunit=FAHRENHEIT'));
+  assert.ok(mbDailyF.includes('windunit=MILE_PER_HOUR'));
+
+  // Windguru spot matching: Torres del Paine returns all 5 W Trek spots; El Chaltén returns 2; remote ocean returns []
+  const tdpSpots = E.findWindguruSpotsForCity({ name: 'Torres del Paine', lat: -51.0389, lon: -73.1244 });
+  assert.equal(tdpSpots.length, 5);
+  assert.equal(tdpSpots[0].id, 542246);
+  assert.ok(tdpSpots.some((s) => s.id === 616450 && /Base Torres/.test(s.shortName)));
+
+  const chaltenSpots = E.findWindguruSpotsForCity({ name: 'El Chaltén', lat: -49.3299, lon: -72.886 });
+  assert.equal(chaltenSpots.length, 2);
+  assert.equal(chaltenSpots[0].id, 67276);
+  assert.equal(chaltenSpots[1].id, 301750);
+
+  assert.deepEqual(E.findWindguruSpotsForCity({ name: 'Mid-Pacific', lat: 0, lon: -140 }), []);
+
+  // Windguru embed URL strict validation
+  const wgUrl = E.buildWindguruEmbedUrl({ spotId: 542246, modelId: 100, unit: 'c' });
+  assert.ok(wgUrl.startsWith('https://www.windguru.cz/widget-fcst-iframe.php?'));
+  assert.ok(wgUrl.includes('s=542246'));
+  assert.ok(wgUrl.includes('m=100'));
+  assert.ok(wgUrl.includes('wj=kmh'));
+  assert.equal(E.buildWindguruEmbedUrl({ spotId: 'bad', modelId: 3, unit: 'c' }), '');
+  const wgBadModel = E.buildWindguruEmbedUrl({ spotId: 542246, modelId: 999, unit: 'f' });
+  assert.ok(wgBadModel.includes('m=3'));
+  assert.ok(wgBadModel.includes('wj=mph'));
+
+  // Deep links
+  const links = E.buildProviderDeepLinks({ lat: -51.0389, lon: -73.1244, spotId: 542246 });
+  assert.equal(links.windguru, 'https://www.windguru.cz/542246');
+  assert.ok(links.meteoblue.endsWith('/-51.039N-73.124E'));
+  assert.ok(links.windy.startsWith('https://www.windy.com/-51.039/-73.124'));
+  const unmappedLinks = E.buildProviderDeepLinks({ lat: 0, lon: -140, spotId: null });
+  assert.ok(unmappedLinks.windguru.startsWith('https://www.windguru.cz/map/?lat=0.000&lon=-140.000'));
+});
+
+

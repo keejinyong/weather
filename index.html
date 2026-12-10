@@ -126,6 +126,21 @@
             <div class="hourly-svg-wrap" id="hourly-svg-wrap"></div>
           </div>
         </section>
+
+        <section class="card trail-card hidden" id="trail-card" aria-label="Wind and mountain 3-hour forecast">
+          <div class="card-head trail-head">
+            <div class="trail-title-group">
+              <h3 class="card-title">Wind &amp; Mountain</h3>
+              <span class="card-meta" id="trail-subtitle">3-hour · offline cached</span>
+            </div>
+            <div class="seg-pills" id="trail-model-tabs" role="tablist" aria-label="Wind forecast model"></div>
+          </div>
+          <div class="trail-summary-chips hidden" id="trail-summary-chips"></div>
+          <div class="trail-scroll" id="trail-scroll">
+            <table class="trail-table" id="trail-table" aria-label="3-hour wind, gusts, clouds, UV, and freezing level"></table>
+          </div>
+          <p class="trail-footnote" id="trail-footnote"></p>
+        </section>
       </div>
 
       <div class="col-secondary">
@@ -159,11 +174,13 @@
               <div class="spread-labels" id="model-spread-labels"></div>
               <div class="spread-track" id="model-spread-track"></div>
             </div>
+            <div class="gust-spread-line hidden" id="model-gust-spread"></div>
             <table class="models-table" aria-label="Weather models comparison">
               <thead>
                 <tr>
                   <th scope="col">Source</th>
                   <th scope="col">Temp</th>
+                  <th scope="col">Gusts</th>
                   <th scope="col">Rain</th>
                 </tr>
               </thead>
@@ -173,9 +190,26 @@
           </div>
         </details>
 
+        <details class="card models-disclosure providers-disclosure" id="providers-disclosure">
+          <summary class="models-summary">
+            <span class="models-summary-title">Windy · Meteoblue · Windguru</span>
+            <span class="provider-status-pill" id="provider-status-pill">Live views</span>
+          </summary>
+          <div class="providers-body" id="providers-body">
+            <div class="provider-tabs" id="provider-tabs" role="tablist" aria-label="Live weather providers">
+              <button type="button" class="provider-tab active" data-provider="windy" role="tab" aria-selected="true">Windy Map</button>
+              <button type="button" class="provider-tab" data-provider="meteoblue" role="tab" aria-selected="false">Meteoblue</button>
+              <button type="button" class="provider-tab" data-provider="windguru" role="tab" aria-selected="false">Windguru</button>
+            </div>
+            <div class="provider-controls" id="provider-controls"></div>
+            <div class="provider-stage" id="provider-stage"></div>
+            <div class="provider-footer-row" id="provider-footer-row"></div>
+          </div>
+        </details>
+
         <footer class="attr-footer">
           <p>
-            Open-Meteo (ECMWF, DWD ICON, NOAA GFS, CC BY 4.0) · NEA Singapore · US NWS
+            Open-Meteo (ECMWF, DWD ICON, NOAA GFS, UKMO, GEM, ARPEGE · CC BY 4.0) · Windy · Meteoblue · Windguru · NEA · NWS
           </p>
         </footer>
       </div>
