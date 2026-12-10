@@ -12,6 +12,7 @@
       id: 'best_match',
       label: 'Regional High-Res',
       shortLabel: 'Regional',
+      providerTag: 'Local high-res blend',
       weight: 0.30,
       role: 'Highest-resolution local/regional blend',
     },
@@ -19,6 +20,7 @@
       id: 'ecmwf_aifs025_single',
       label: 'ECMWF AIFS AI',
       shortLabel: 'AIFS AI',
+      providerTag: 'ECMWF neural',
       weight: 0.28,
       role: 'ECMWF neural forecast model (0.25°)',
     },
@@ -26,6 +28,7 @@
       id: 'ecmwf_ifs',
       label: 'ECMWF IFS 9km',
       shortLabel: 'ECMWF IFS',
+      providerTag: 'Windy flagship',
       weight: 0.22,
       role: 'European physics flagship (9km)',
     },
@@ -33,23 +36,62 @@
       id: 'icon_seamless',
       label: 'DWD ICON',
       shortLabel: 'ICON',
+      providerTag: 'Windy · Meteoblue',
       weight: 0.12,
       role: 'German national weather model',
     },
     {
       id: 'gfs_seamless',
-      label: 'NOAA GFS',
-      shortLabel: 'GFS',
+      label: 'NOAA GFS 13km',
+      shortLabel: 'GFS 13km',
+      providerTag: 'Windguru flagship',
       weight: 0.08,
-      role: 'US global numerical model',
+      role: 'US global numerical model (13km)',
+    },
+    {
+      id: 'ukmo_global_deterministic_10km',
+      label: 'UK Met Office 10km',
+      shortLabel: 'UKMO 10km',
+      providerTag: 'Meteoblue MultiModel',
+      weight: 0.07,
+      role: 'UK Met Office global model (10km)',
+    },
+    {
+      id: 'gem_global',
+      label: 'Canadian GEM 15km',
+      shortLabel: 'GEM 15km',
+      providerTag: 'Windguru GDPS · Meteoblue',
+      weight: 0.06,
+      role: 'Environment Canada global model (15km)',
+    },
+    {
+      id: 'meteofrance_arpege_world',
+      label: 'Météo-France ARPEGE',
+      shortLabel: 'ARPEGE',
+      providerTag: 'Meteoblue MultiModel',
+      weight: 0.05,
+      role: 'French global numerical model',
     },
   ];
+
+  const CORE_MODEL_IDS = new Set([
+    'best_match',
+    'ecmwf_aifs025_single',
+    'ecmwf_ifs',
+    'icon_seamless',
+    'gfs_seamless',
+  ]);
+
+  const TRAIL_MODEL_IDS = ['gfs_seamless', 'ecmwf_ifs', 'icon_seamless'];
 
   const ALIAS_LABELS = {
     ecmwf_ifs: 'ECMWF IFS (Best Match)',
     gfs_seamless: 'NOAA GFS/HRRR (Best Match)',
     icon_seamless: 'DWD ICON (Best Match)',
     ecmwf_aifs025_single: 'ECMWF AIFS (Best Match)',
+    ukmo_global_deterministic_10km: 'UK Met Office (Best Match)',
+    gem_global: 'Canadian GEM (Best Match)',
+    meteofrance_arpege_world: 'Météo-France ARPEGE (Best Match)',
   };
 
   const WMO_MAP = {
@@ -287,6 +329,47 @@
     return `${Math.round(kmh)} km/h`;
   }
 
+  function formatWindSpeedNum(kmh, unit) {
+    if (!isNum(kmh)) return '--';
+    return unit === 'f' ? String(Math.round(kmh * 0.621371)) : String(Math.round(kmh));
+  }
+
+  const COMPASS_16 = [
+    'N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE',
+    'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW',
+  ];
+
+  function windCompassLabel(deg) {
+    if (!isNum(deg)) return '';
+    const norm = ((deg % 360) + 360) % 360;
+    return COMPASS_16[Math.round(norm / 22.5) % 16];
+  }
+
+  function circularMeanDeg(degs) {
+    const valid = degs.filter(isNum);
+    if (!valid.length) return null;
+    let sinSum = 0;
+    let cosSum = 0;
+    for (const d of valid) {
+      const rad = (d * Math.PI) / 180;
+      sinSum += Math.sin(rad);
+      cosSum += Math.cos(rad);
+    }
+    if (Math.hypot(sinSum, cosSum) < 1e-6) {
+      return Math.round(((valid[0] % 360) + 360) % 360);
+    }
+    const angle = (Math.atan2(sinSum, cosSum) * 180) / Math.PI;
+    return Math.round(((angle % 360) + 360) % 360);
+  }
+
+  function gustSeverityTone(gustKmh) {
+    if (!isNum(gustKmh)) return 'calm';
+    if (gustKmh >= 70) return 'gale';
+    if (gustKmh >= 50) return 'strong';
+    if (gustKmh >= 30) return 'breezy';
+    return 'calm';
+  }
+
   function formatRelativeAge(isoOrMs, nowMs) {
     const now = isNum(nowMs) ? nowMs : Date.now();
     const ts = typeof isoOrMs === 'number' ? isoOrMs : Date.parse(isoOrMs);
@@ -361,7 +444,15 @@
     const bm = pickSeries(hourly, 'temperature_2m', 'best_match');
     if (!bm || !bm.length) return { aliasedTo: null, label: MODEL_DEFS[0].label };
     const limit = Math.min(24, bm.length);
-    const candidates = ['ecmwf_ifs', 'gfs_seamless', 'icon_seamless', 'ecmwf_aifs025_single'];
+    const candidates = [
+      'ecmwf_ifs',
+      'gfs_seamless',
+      'icon_seamless',
+      'ecmwf_aifs025_single',
+      'ukmo_global_deterministic_10km',
+      'gem_global',
+      'meteofrance_arpege_world',
+    ];
     for (const cid of candidates) {
       const other = pickSeries(hourly, 'temperature_2m', cid);
       if (!other || !other.length) continue;
@@ -429,12 +520,20 @@
 
     const hourly = openMeteoJson.hourly;
     const dailyRaw = openMeteoJson.daily || {};
-    const currentRaw = flattenCurrent(openMeteoJson.current);
+    const rawCurrentObj = openMeteoJson.current || {};
+    const currentRaw = flattenCurrent(rawCurrentObj);
     const tz = openMeteoJson.timezone || 'UTC';
     const times = hourly.time;
 
+    const presentModelDefs = MODEL_DEFS.filter(
+      (m) =>
+        CORE_MODEL_IDS.has(m.id) ||
+        Boolean(pickSeries(hourly, 'temperature_2m', m.id)) ||
+        Boolean(pickSeries(dailyRaw, 'temperature_2m_max', m.id))
+    );
+
     const aliasInfo = detectBestMatchAlias(hourly);
-    const activeModelDefs = MODEL_DEFS.map((m) =>
+    const activeModelDefs = presentModelDefs.map((m) =>
       m.id === 'best_match'
         ? {
             ...m,
@@ -467,7 +566,10 @@
       const prArr = pickSeries(hourly, 'precipitation', m.id);
       const wcArr = pickSeries(hourly, 'weather_code', m.id);
       const wsArr = pickSeries(hourly, 'wind_speed_10m', m.id);
+      const wgArr = pickSeries(hourly, 'wind_gusts_10m', m.id);
+      const wdArr = pickSeries(hourly, 'wind_direction_10m', m.id);
       const rhArr = pickSeries(hourly, 'relative_humidity_2m', m.id);
+      const ccArr = pickSeries(hourly, 'cloud_cover', m.id);
 
       const tempC = round1(interpValue(tArr, curIdx, frac));
       const feelsLikeC = round1(interpValue(flArr, curIdx, frac));
@@ -475,12 +577,19 @@
       const precipMm = prArr && isNum(prArr[curIdx]) ? round2(prArr[curIdx]) : null;
       const weatherCode = wcArr && isNum(wcArr[curIdx]) ? wcArr[curIdx] : null;
       const windKmh = round1(interpValue(wsArr, curIdx, frac));
+      const curModelGust = rawCurrentObj[`wind_gusts_10m_${m.id}`];
+      const windGustsKmh = round1(
+        interpValue(wgArr, curIdx, frac) ?? (isNum(curModelGust) ? curModelGust : null)
+      );
+      const windDirectionDeg = wdArr && isNum(wdArr[curIdx]) ? Math.round(wdArr[curIdx]) : null;
       const humidity = rhArr && isNum(rhArr[curIdx]) ? Math.round(interpValue(rhArr, curIdx, frac)) : null;
+      const cloudCoverPct = ccArr && isNum(ccArr[curIdx]) ? Math.round(ccArr[curIdx]) : null;
 
       return {
         id: m.id,
         label: m.label,
         shortLabel: m.shortLabel,
+        providerTag: m.providerTag || '',
         weight: m.weight,
         isAlias: m.isAlias,
         aliasedTo: m.aliasedTo,
@@ -490,7 +599,10 @@
         precipMm,
         weatherCode,
         windKmh,
+        windGustsKmh,
+        windDirectionDeg,
         humidity,
+        cloudCoverPct,
       };
     });
 
@@ -517,6 +629,14 @@
       (m) => (isNum(m.precipMm) && m.precipMm >= 0.1) || (isNum(m.precipProb) && m.precipProb >= 40)
     ).length;
 
+    const distinctGusts = nowModels.filter((m) => !m.isAlias && isNum(m.windGustsKmh)).map((m) => m.windGustsKmh);
+    const minGustKmh = distinctGusts.length ? round1(Math.min(...distinctGusts)) : null;
+    const maxGustKmh = distinctGusts.length ? round1(Math.max(...distinctGusts)) : null;
+    const consensusGustKmh = distinctGusts.length ? round1(median(distinctGusts)) : null;
+    const distinctWindDirs = nowModels
+      .filter((m) => !m.isAlias && isNum(m.windDirectionDeg))
+      .map((m) => m.windDirectionDeg);
+
     const bmNow = nowModels[0];
     const nowWmoCode = isNum(currentRaw.weather_code)
       ? currentRaw.weather_code
@@ -525,14 +645,23 @@
         : majorityCode(distinctNow.map((m) => m.weatherCode), 0);
     const nowIsDay = currentRaw.is_day !== undefined ? Boolean(currentRaw.is_day) : true;
 
-    // Build hourly consensus series
+    // Build hourly consensus series + compact 3-hour per-model trailSlots
+    const trailSlots = [];
     const hourlySeries = times.map((t, i) => {
       const mTemps = [];
       const mFeels = [];
       const mProbs = [];
       const mPrecip = [];
       const mWinds = [];
+      const mGusts = [];
+      const mWindDirs = [];
       const mHum = [];
+      const mClouds = [];
+      const mCloudLow = [];
+      const mCloudMid = [];
+      const mCloudHigh = [];
+      const mUv = [];
+      const mFreeze = [];
       const mCodes = [];
 
       for (const m of distinctModels) {
@@ -541,7 +670,15 @@
         const pv = pickSeries(hourly, 'precipitation_probability', m.id)?.[i];
         const rv = pickSeries(hourly, 'precipitation', m.id)?.[i];
         const wv = pickSeries(hourly, 'wind_speed_10m', m.id)?.[i];
+        const gv = pickSeries(hourly, 'wind_gusts_10m', m.id)?.[i];
+        const dv = pickSeries(hourly, 'wind_direction_10m', m.id)?.[i];
         const hv = pickSeries(hourly, 'relative_humidity_2m', m.id)?.[i];
+        const clv = pickSeries(hourly, 'cloud_cover', m.id)?.[i];
+        const clLow = pickSeries(hourly, 'cloud_cover_low', m.id)?.[i];
+        const clMid = pickSeries(hourly, 'cloud_cover_mid', m.id)?.[i];
+        const clHigh = pickSeries(hourly, 'cloud_cover_high', m.id)?.[i];
+        const uvv = pickSeries(hourly, 'uv_index', m.id)?.[i];
+        const fzv = pickSeries(hourly, 'freezing_level_height', m.id)?.[i];
         const cv = pickSeries(hourly, 'weather_code', m.id)?.[i];
 
         if (isNum(tv)) mTemps.push({ value: tv, weight: m.weight });
@@ -549,8 +686,26 @@
         if (isNum(pv)) mProbs.push(pv);
         if (isNum(rv)) mPrecip.push(rv);
         if (isNum(wv)) mWinds.push(wv);
+        if (isNum(gv)) mGusts.push(gv);
+        if (isNum(dv)) mWindDirs.push(dv);
         if (isNum(hv)) mHum.push(hv);
+        if (isNum(clv)) mClouds.push(clv);
+        if (isNum(clLow)) mCloudLow.push(clLow);
+        if (isNum(clMid)) mCloudMid.push(clMid);
+        if (isNum(clHigh)) mCloudHigh.push(clHigh);
+        if (isNum(uvv)) mUv.push(uvv);
+        if (isNum(fzv)) mFreeze.push(fzv);
         if (isNum(cv)) mCodes.push(cv);
+      }
+
+      // UV and freezing level may exist on best_match even when aliased to ECMWF
+      if (!mUv.length) {
+        const bmUv = pickSeries(hourly, 'uv_index', 'best_match')?.[i];
+        if (isNum(bmUv)) mUv.push(bmUv);
+      }
+      if (!mFreeze.length) {
+        const bmFz = pickSeries(hourly, 'freezing_level_height', 'best_match')?.[i];
+        if (isNum(bmFz)) mFreeze.push(bmFz);
       }
 
       const rawVals = mTemps.map((x) => x.value);
@@ -563,7 +718,7 @@
       const isDayArr = pickSeries(hourly, 'is_day', 'best_match') || pickSeries(hourly, 'is_day', 'gfs_seamless');
       const isDay = isDayArr && isDayArr[i] !== undefined && isDayArr[i] !== null ? Boolean(isDayArr[i]) : true;
 
-      return {
+      const row = {
         time: t,
         date: t.slice(0, 10),
         hourLabel: t.slice(11, 16),
@@ -575,15 +730,79 @@
         precipProb: mProbs.length ? Math.round(median(mProbs)) : 0,
         precipMm: mPrecip.length ? round2(median(mPrecip)) : 0,
         windKmh: mWinds.length ? round1(median(mWinds)) : null,
+        windGustsKmh: mGusts.length ? round1(median(mGusts)) : null,
+        windGustsMaxModelKmh: mGusts.length ? round1(Math.max(...mGusts)) : null,
+        windDirectionDeg: circularMeanDeg(mWindDirs),
         humidity: mHum.length ? Math.round(median(mHum)) : null,
+        cloudCoverPct: mClouds.length ? Math.round(median(mClouds)) : null,
+        cloudLowPct: mCloudLow.length ? Math.round(median(mCloudLow)) : null,
+        cloudMidPct: mCloudMid.length ? Math.round(median(mCloudMid)) : null,
+        cloudHighPct: mCloudHigh.length ? Math.round(median(mCloudHigh)) : null,
+        uvIndex: mUv.length ? round1(median(mUv)) : null,
+        freezingLevelM: mFreeze.length ? Math.round(median(mFreeze)) : null,
         weatherCode: isNum(bmCode) ? bmCode : majorityCode(mCodes, 0),
         isDay,
       };
+
+      const hrNum = Number(t.slice(11, 13));
+      if (Number.isInteger(hrNum) && hrNum % 3 === 0) {
+        const byModel = {};
+        for (const mid of TRAIL_MODEL_IDS) {
+          const mt = pickSeries(hourly, 'temperature_2m', mid)?.[i];
+          const mw = pickSeries(hourly, 'wind_speed_10m', mid)?.[i];
+          const mg = pickSeries(hourly, 'wind_gusts_10m', mid)?.[i];
+          const md = pickSeries(hourly, 'wind_direction_10m', mid)?.[i];
+          const mr = pickSeries(hourly, 'precipitation', mid)?.[i];
+          const mc = pickSeries(hourly, 'cloud_cover', mid)?.[i];
+          const mcl = pickSeries(hourly, 'cloud_cover_low', mid)?.[i];
+          const mcm = pickSeries(hourly, 'cloud_cover_mid', mid)?.[i];
+          const mch = pickSeries(hourly, 'cloud_cover_high', mid)?.[i];
+          const muv = pickSeries(hourly, 'uv_index', mid)?.[i];
+          const mfz = pickSeries(hourly, 'freezing_level_height', mid)?.[i];
+          if (isNum(mt) || isNum(mw) || isNum(mg)) {
+            byModel[mid] = {
+              t: isNum(mt) ? round1(mt) : null,
+              w: isNum(mw) ? round1(mw) : null,
+              g: isNum(mg) ? round1(mg) : null,
+              d: isNum(md) ? Math.round(md) : null,
+              r: isNum(mr) ? round2(mr) : null,
+              c: isNum(mc) ? Math.round(mc) : null,
+              cl: isNum(mcl) ? Math.round(mcl) : null,
+              cm: isNum(mcm) ? Math.round(mcm) : null,
+              ch: isNum(mch) ? Math.round(mch) : null,
+              uv: isNum(muv) ? round1(muv) : null,
+              fz: isNum(mfz) ? Math.round(mfz) : null,
+            };
+          }
+        }
+        trailSlots.push({
+          time: row.time,
+          date: row.date,
+          hourLabel: row.hourLabel,
+          isDay: row.isDay,
+          tempC: row.tempC,
+          windKmh: row.windKmh,
+          gustKmh: row.windGustsKmh,
+          windDirDeg: row.windDirectionDeg,
+          precipMm: row.precipMm,
+          precipProb: row.precipProb,
+          cloudPct: row.cloudCoverPct,
+          cloudLowPct: row.cloudLowPct,
+          cloudMidPct: row.cloudMidPct,
+          cloudHighPct: row.cloudHighPct,
+          uvIndex: row.uvIndex,
+          freezingLevelM: row.freezingLevelM,
+          byModel,
+        });
+      }
+
+      return row;
     });
 
     // Build daily consensus series
     const dailyTimes = Array.isArray(dailyRaw.time) ? dailyRaw.time : [];
     const dailySeries = dailyTimes.map((dateStr, dIdx) => {
+      const dayHours = hourlySeries.filter((h) => h.date === dateStr);
       const perModel = activeModelDefs.map((m) => {
         const dMax = pickSeries(dailyRaw, 'temperature_2m_max', m.id)?.[dIdx];
         const dMin = pickSeries(dailyRaw, 'temperature_2m_min', m.id)?.[dIdx];
@@ -591,10 +810,13 @@
         const dSum = pickSeries(dailyRaw, 'precipitation_sum', m.id)?.[dIdx];
         const dCode = pickSeries(dailyRaw, 'weather_code', m.id)?.[dIdx];
         const dWind = pickSeries(dailyRaw, 'wind_speed_10m_max', m.id)?.[dIdx];
+        const dGust = pickSeries(dailyRaw, 'wind_gusts_10m_max', m.id)?.[dIdx];
+        const dDir = pickSeries(dailyRaw, 'wind_direction_10m_dominant', m.id)?.[dIdx];
         return {
           id: m.id,
           label: m.label,
           shortLabel: m.shortLabel,
+          providerTag: m.providerTag || '',
           weight: m.weight,
           isAlias: m.isAlias,
           aliasedTo: m.aliasedTo,
@@ -604,6 +826,8 @@
           precipMm: isNum(dSum) ? round1(dSum) : null,
           weatherCode: isNum(dCode) ? dCode : null,
           windMaxKmh: isNum(dWind) ? round1(dWind) : null,
+          windGustsMaxKmh: isNum(dGust) ? round1(dGust) : null,
+          windDirectionDeg: isNum(dDir) ? Math.round(dDir) : null,
         };
       });
 
@@ -628,6 +852,11 @@
         (m) => (isNum(m.precipMm) && m.precipMm >= 0.5) || (isNum(m.precipProb) && m.precipProb >= 40)
       ).length;
 
+      const winds = dDistinct.map((m) => m.windMaxKmh).filter(isNum);
+      const gusts = dDistinct.map((m) => m.windGustsMaxKmh).filter(isNum);
+      const dirs = dDistinct.map((m) => m.windDirectionDeg).filter(isNum);
+      const dayFreeze = dayHours.map((h) => h.freezingLevelM).filter(isNum);
+
       const pickFirstDaily = (varName) => {
         for (const m of activeModelDefs) {
           const val = pickSeries(dailyRaw, varName, m.id)?.[dIdx];
@@ -640,6 +869,10 @@
       const dayCode = isNum(bmCode)
         ? bmCode
         : majorityCode(dDistinct.map((m) => m.weatherCode), 0);
+
+      const fallbackWind = pickFirstDaily('wind_speed_10m_max');
+      const fallbackGust = pickFirstDaily('wind_gusts_10m_max');
+      const fallbackDir = pickFirstDaily('wind_direction_10m_dominant');
 
       return {
         date: dateStr,
@@ -657,7 +890,17 @@
         sunrise: pickFirstDaily('sunrise'),
         sunset: pickFirstDaily('sunset'),
         uvIndexMax: round1(pickFirstDaily('uv_index_max')),
-        windMaxKmh: round1(pickFirstDaily('wind_speed_10m_max')),
+        windMaxKmh: winds.length ? round1(median(winds)) : round1(fallbackWind),
+        windGustsMaxKmh: gusts.length ? round1(median(gusts)) : round1(fallbackGust),
+        windGustsMinModelKmh: gusts.length ? round1(Math.min(...gusts)) : null,
+        windGustsPeakModelKmh: gusts.length ? round1(Math.max(...gusts)) : null,
+        windDirectionDeg: dirs.length
+          ? circularMeanDeg(dirs)
+          : isNum(fallbackDir)
+            ? Math.round(fallbackDir)
+            : null,
+        freezingLevelMinM: dayFreeze.length ? Math.min(...dayFreeze) : null,
+        freezingLevelMaxM: dayFreeze.length ? Math.max(...dayFreeze) : null,
         models: perModel,
       };
     });
@@ -665,6 +908,7 @@
     const rawElev = openMeteoJson.elevation;
     const elevationM =
       isNum(rawElev) && rawElev > -500 && rawElev < 9000 ? Math.round(rawElev) : null;
+    const curHourRow = hourlySeries[curIdx] || null;
 
     return {
       timezone: tz,
@@ -691,14 +935,172 @@
           : bmNow?.humidity ?? null,
         dewPointC: isNum(currentRaw.dew_point_2m) ? round1(currentRaw.dew_point_2m) : null,
         windKmh: isNum(currentRaw.wind_speed_10m) ? round1(currentRaw.wind_speed_10m) : bmNow?.windKmh ?? null,
-        windDirectionDeg: isNum(currentRaw.wind_direction_10m) ? Math.round(currentRaw.wind_direction_10m) : null,
-        windGustsKmh: isNum(currentRaw.wind_gusts_10m) ? round1(currentRaw.wind_gusts_10m) : null,
+        windDirectionDeg: isNum(currentRaw.wind_direction_10m)
+          ? Math.round(currentRaw.wind_direction_10m)
+          : circularMeanDeg(distinctWindDirs),
+        windGustsKmh: isNum(currentRaw.wind_gusts_10m)
+          ? round1(currentRaw.wind_gusts_10m)
+          : consensusGustKmh,
+        minGustKmh,
+        maxGustKmh,
+        consensusGustKmh,
         pressureHpa: isNum(currentRaw.surface_pressure) ? Math.round(currentRaw.surface_pressure) : null,
-        cloudCoverPct: isNum(currentRaw.cloud_cover) ? Math.round(currentRaw.cloud_cover) : null,
+        cloudCoverPct: isNum(currentRaw.cloud_cover)
+          ? Math.round(currentRaw.cloud_cover)
+          : curHourRow?.cloudCoverPct ?? null,
+        cloudLowPct: curHourRow?.cloudLowPct ?? null,
+        cloudMidPct: curHourRow?.cloudMidPct ?? null,
+        cloudHighPct: curHourRow?.cloudHighPct ?? null,
+        freezingLevelM: curHourRow?.freezingLevelM ?? null,
         models: nowModels,
       },
       hourly: hourlySeries,
+      trailSlots,
       daily: dailySeries,
+    };
+  }
+
+  // Returns normalized 3-hour rows + mountain/wind summary for the Windguru-style
+  // offline table. Works with 'consensus', 'gfs_seamless', 'ecmwf_ifs', or 'icon_seamless',
+  // and falls back cleanly on older cached entries without trailSlots.
+  function getTrailViewRows(consensus, { selectedDate, isToday, modelId }) {
+    if (!consensus) {
+      return { rows: [], availableModels: ['consensus'], summary: null };
+    }
+    const mode = modelId && modelId !== 'consensus' ? modelId : 'consensus';
+    let sourceSlots = Array.isArray(consensus.trailSlots) && consensus.trailSlots.length
+      ? consensus.trailSlots
+      : (Array.isArray(consensus.hourly) ? consensus.hourly : [])
+          .filter((h) => Number(String(h.time || '').slice(11, 13)) % 3 === 0)
+          .map((h) => ({
+            time: h.time,
+            date: h.date,
+            hourLabel: h.hourLabel,
+            isDay: h.isDay,
+            tempC: h.tempC,
+            windKmh: h.windKmh,
+            gustKmh: h.windGustsKmh ?? null,
+            windDirDeg: h.windDirectionDeg ?? null,
+            precipMm: h.precipMm ?? 0,
+            precipProb: h.precipProb ?? 0,
+            cloudPct: h.cloudCoverPct ?? null,
+            cloudLowPct: h.cloudLowPct ?? null,
+            cloudMidPct: h.cloudMidPct ?? null,
+            cloudHighPct: h.cloudHighPct ?? null,
+            uvIndex: h.uvIndex ?? null,
+            freezingLevelM: h.freezingLevelM ?? null,
+            byModel: {},
+          }));
+
+    if (!sourceSlots.length) {
+      return { rows: [], availableModels: ['consensus'], summary: null };
+    }
+
+    let sliced;
+    if (isToday) {
+      const nowTime = String(consensus.now?.time || '');
+      const nowDate = nowTime.slice(0, 10);
+      const nowHr = Number(nowTime.slice(11, 13));
+      const floorHr = Number.isFinite(nowHr) ? Math.floor(nowHr / 3) * 3 : 0;
+      const floorIso = nowDate ? `${nowDate}T${String(floorHr).padStart(2, '0')}:00` : '';
+      let startIdx = floorIso ? sourceSlots.findIndex((s) => s.time >= floorIso) : 0;
+      if (startIdx < 0) startIdx = 0;
+      sliced = sourceSlots.slice(startIdx, startIdx + 16); // Next 48 hours in 3-hour steps
+    } else if (selectedDate) {
+      sliced = sourceSlots.filter((s) => s.date === selectedDate);
+    } else {
+      sliced = sourceSlots.slice(0, 8);
+    }
+
+    const availableModels = ['consensus'];
+    for (const mid of TRAIL_MODEL_IDS) {
+      if (sliced.some((s) => s.byModel && s.byModel[mid])) {
+        availableModels.push(mid);
+      }
+    }
+
+    const effectiveMode = availableModels.includes(mode) ? mode : 'consensus';
+    const rows = sliced.map((s) => {
+      if (effectiveMode === 'consensus') {
+        return {
+          time: s.time,
+          date: s.date,
+          hourLabel: s.hourLabel,
+          isDay: s.isDay,
+          tempC: s.tempC,
+          windKmh: s.windKmh,
+          gustKmh: s.gustKmh,
+          windDirDeg: s.windDirDeg,
+          precipMm: s.precipMm,
+          cloudPct: s.cloudPct,
+          cloudLowPct: s.cloudLowPct,
+          cloudMidPct: s.cloudMidPct,
+          cloudHighPct: s.cloudHighPct,
+          uvIndex: s.uvIndex,
+          freezingLevelM: s.freezingLevelM,
+        };
+      }
+      const m = s.byModel?.[effectiveMode] || null;
+      return {
+        time: s.time,
+        date: s.date,
+        hourLabel: s.hourLabel,
+        isDay: s.isDay,
+        tempC: m ? m.t : null,
+        windKmh: m ? m.w : null,
+        gustKmh: m ? m.g : null,
+        windDirDeg: m ? m.d : null,
+        precipMm: m ? m.r : null,
+        cloudPct: m ? m.c : null,
+        cloudLowPct: m ? m.cl : null,
+        cloudMidPct: m ? m.cm : null,
+        cloudHighPct: m ? m.ch : null,
+        uvIndex: m && isNum(m.uv) ? m.uv : s.uvIndex,
+        freezingLevelM: m && isNum(m.fz) ? m.fz : null,
+      };
+    });
+
+    const gusts = rows.map((r) => r.gustKmh).filter(isNum);
+    const winds = rows.map((r) => r.windKmh).filter(isNum);
+    const dirs = rows.map((r) => r.windDirDeg).filter(isNum);
+    const freezes = rows.map((r) => r.freezingLevelM).filter(isNum);
+
+    // Best daylight clearing window: lowest low-cloud (or total cloud) among dry daylight slots
+    const dayDry = rows.filter(
+      (r) =>
+        r.isDay &&
+        (!isNum(r.precipMm) || r.precipMm < 0.3) &&
+        (isNum(r.cloudLowPct) || isNum(r.cloudPct))
+    );
+    let bestClearSlot = null;
+    for (const r of dayDry) {
+      const score = isNum(r.cloudLowPct) ? r.cloudLowPct * 0.7 + (r.cloudMidPct ?? r.cloudPct ?? 50) * 0.3 : r.cloudPct;
+      if (!bestClearSlot || score < bestClearSlot.score) {
+        bestClearSlot = {
+          hourLabel: r.hourLabel,
+          date: r.date,
+          cloudPct: isNum(r.cloudLowPct) ? r.cloudLowPct : r.cloudPct,
+          score,
+        };
+      }
+    }
+
+    return {
+      modelId: effectiveMode,
+      availableModels,
+      rows,
+      summary: {
+        peakWindKmh: winds.length ? Math.max(...winds) : null,
+        peakGustKmh: gusts.length ? Math.max(...gusts) : null,
+        dominantDirDeg: circularMeanDeg(dirs),
+        freezingMinM: freezes.length ? Math.min(...freezes) : null,
+        freezingMaxM: freezes.length ? Math.max(...freezes) : null,
+        bestClearSlot: bestClearSlot && bestClearSlot.score <= 65 ? bestClearSlot : null,
+        hasGusts: gusts.length > 0,
+        hasClouds: rows.some((r) => isNum(r.cloudLowPct) || isNum(r.cloudPct)),
+        hasUv: rows.some((r) => isNum(r.uvIndex) && r.uvIndex > 0),
+        hasFreezingLevel: freezes.length > 0,
+      },
     };
   }
 
@@ -1331,7 +1733,13 @@
     ].filter(isNum);
     const peakWindKmh = windCandidates.length ? Math.max(...windCandidates) : 0;
 
-    const gustCandidates = hero.isToday ? [station?.windGustsKmh, cNow.windGustsKmh].filter(isNum) : [];
+    const hourlyGusts = dayHours.map((h) => h.windGustsKmh).filter(isNum);
+    const gustCandidates = [
+      day?.windGustsMaxKmh,
+      ...hourlyGusts,
+      hero.isToday ? station?.windGustsKmh : null,
+      hero.isToday ? cNow.windGustsKmh : null,
+    ].filter(isNum);
     const peakGustKmh = gustCandidates.length ? Math.max(...gustCandidates) : 0;
 
     const probCandidates = [
@@ -1519,9 +1927,173 @@
     return out;
   }
 
+  // Verified public Windguru spot IDs (widget-fcst-iframe.php returns live GFS/ICON/WG tables).
+  // Multi-spot groups (Torres del Paine W Trek, El Chaltén / Fitz Roy) expose trailhead pills.
+  const WINDGURU_SPOTS = [
+    { id: 542246, name: 'Torres del Paine Park', shortName: 'Park HQ', lat: -51.0389, lon: -73.1244, group: 'torres-del-paine' },
+    { id: 616450, name: 'Base Torres (864m)', shortName: 'Base Torres', lat: -50.9428, lon: -72.949, group: 'torres-del-paine' },
+    { id: 580148, name: 'Paine Grande', shortName: 'Paine Grande', lat: -51.0736, lon: -73.0919, group: 'torres-del-paine' },
+    { id: 439182, name: 'Grey Glacier', shortName: 'Grey Glacier', lat: -51.0033, lon: -73.2378, group: 'torres-del-paine' },
+    { id: 367458, name: 'Las Torres Sector', shortName: 'Las Torres', lat: -50.9659, lon: -72.8496, group: 'torres-del-paine' },
+    { id: 67276, name: 'El Chaltén', shortName: 'El Chaltén', lat: -49.3299, lon: -72.886, group: 'el-chalten' },
+    { id: 301750, name: 'Cerro Fitz Roy', shortName: 'Fitz Roy', lat: -49.2713, lon: -73.0432, group: 'el-chalten' },
+    { id: 41544, name: 'Puerto Natales', shortName: 'Puerto Natales', lat: -51.7299, lon: -72.506, group: null },
+    { id: 46051, name: 'Punta Arenas', shortName: 'Punta Arenas', lat: -53.1628, lon: -70.9092, group: null },
+    { id: 95347, name: 'El Calafate', shortName: 'El Calafate', lat: -50.3407, lon: -72.2768, group: null },
+    { id: 26950, name: 'Ushuaia', shortName: 'Ushuaia', lat: -54.8108, lon: -68.3159, group: null },
+    { id: 101628, name: 'Buenos Aires', shortName: 'Buenos Aires', lat: -34.6131, lon: -58.3772, group: null },
+    { id: 1586, name: 'Santiago', shortName: 'Santiago', lat: -33.4569, lon: -70.6483, group: null },
+    { id: 243840, name: 'San Pedro de Atacama', shortName: 'Atacama', lat: -22.9111, lon: -68.2011, group: null },
+    { id: 65733, name: 'Salar de Uyuni', shortName: 'Uyuni', lat: -20.4597, lon: -66.825, group: null },
+    { id: 206795, name: 'Cusco', shortName: 'Cusco', lat: -13.5319, lon: -71.967, group: null },
+    { id: 386589, name: 'Lima', shortName: 'Lima', lat: -12.0432, lon: -77.0282, group: null },
+    { id: 209660, name: 'Mexico City', shortName: 'Mexico City', lat: 19.4285, lon: -99.1277, group: null },
+    { id: 91, name: 'Cape Town', shortName: 'Cape Town', lat: -33.9258, lon: 18.4232, group: null },
+    { id: 77408, name: 'New York', shortName: 'New York', lat: 40.713, lon: -73.9934, group: null },
+    { id: 312, name: 'Singapore', shortName: 'Singapore', lat: 1.3521, lon: 103.8198, group: null },
+  ];
+
+  const WINDY_OVERLAYS = new Set(['gust', 'wind', 'rain', 'clouds', 'temp']);
+  const WINDY_PRODUCTS = new Set(['ecmwf', 'gfs', 'icon']);
+  const WINDGURU_MODELS = new Set([3, 100, 43, 59]);
+
+  function isValidLatLon(lat, lon) {
+    return isNum(lat) && isNum(lon) && lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180;
+  }
+
+  function findWindguruSpotsForCity(city) {
+    if (!city || !isValidLatLon(city.lat, city.lon)) return [];
+    let nearest = null;
+    let bestKm = Infinity;
+    for (const spot of WINDGURU_SPOTS) {
+      const km = haversineKm(city.lat, city.lon, spot.lat, spot.lon);
+      if (km < bestKm) {
+        bestKm = km;
+        nearest = spot;
+      }
+    }
+    if (!nearest || bestKm > 65) return [];
+    if (nearest.group) {
+      const grouped = WINDGURU_SPOTS.filter((s) => s.group === nearest.group);
+      return [nearest, ...grouped.filter((s) => s.id !== nearest.id)];
+    }
+    return [nearest];
+  }
+
+  function buildWindyEmbedUrl({ lat, lon, overlay, product, unit }) {
+    if (!isValidLatLon(lat, lon)) return '';
+    const ov = WINDY_OVERLAYS.has(overlay) ? overlay : 'gust';
+    const prod = WINDY_PRODUCTS.has(product) ? product : 'ecmwf';
+    const isF = unit === 'f';
+    const latStr = Number(lat).toFixed(3);
+    const lonStr = Number(lon).toFixed(3);
+    const params = new URLSearchParams({
+      type: 'map',
+      location: 'coordinates',
+      metricRain: isF ? 'in' : 'mm',
+      metricTemp: isF ? '°F' : '°C',
+      metricWind: isF ? 'mph' : 'km/h',
+      zoom: '9',
+      overlay: ov,
+      product: prod,
+      level: 'surface',
+      lat: latStr,
+      lon: lonStr,
+      detailLat: latStr,
+      detailLon: lonStr,
+      marker: 'true',
+      detail: 'true',
+    });
+    return `https://embed.windy.com/embed.html?${params.toString()}`;
+  }
+
+  // Meteoblue coordinate widgets require signed N/E format (e.g. -51.039N-73.124E).
+  function buildMeteoblueCoordSlug(lat, lon) {
+    if (!isValidLatLon(lat, lon)) return '';
+    return `${Number(lat).toFixed(3)}N${Number(lon).toFixed(3)}E`;
+  }
+
+  function buildMeteoblueEmbedUrl({ lat, lon, view, unit }) {
+    const slug = buildMeteoblueCoordSlug(lat, lon);
+    if (!slug) return '';
+    const mode = view === 'daily' ? 'daily' : 'three';
+    const isF = unit === 'f';
+    if (mode === 'daily') {
+      const params = new URLSearchParams({
+        geoloc: 'fixed',
+        days: '7',
+        tempunit: isF ? 'FAHRENHEIT' : 'CELSIUS',
+        windunit: isF ? 'MILE_PER_HOUR' : 'KILOMETER_PER_HOUR',
+        precipunit: isF ? 'INCH' : 'MILLIMETER',
+        coloured: 'coloured',
+        pictoicon: '1',
+        maxtemperature: '1',
+        mintemperature: '1',
+        windspeed: '1',
+        windgust: '1',
+        winddirection: '1',
+        uv: '1',
+        humidity: '0',
+        precipitation: '1',
+        precipitationprobability: '1',
+        spot: '1',
+        pressure: '0',
+        layout: 'dark',
+      });
+      return `https://www.meteoblue.com/en/weather/widget/daily/${slug}?${params.toString()}`;
+    }
+    const params = new URLSearchParams({
+      geoloc: 'fixed',
+      nocurrent: '0',
+      noforecast: '0',
+      days: '4',
+      tempunit: isF ? 'FAHRENHEIT' : 'CELSIUS',
+      windunit: isF ? 'MILE_PER_HOUR' : 'KILOMETER_PER_HOUR',
+      layout: 'dark',
+    });
+    return `https://www.meteoblue.com/en/weather/widget/three/${slug}?${params.toString()}`;
+  }
+
+  function buildWindguruEmbedUrl({ spotId, modelId, unit }) {
+    const sid = Number(spotId);
+    if (!Number.isInteger(sid) || sid <= 0) return '';
+    const mid = WINDGURU_MODELS.has(Number(modelId)) ? Number(modelId) : 3;
+    const isF = unit === 'f';
+    const params = new URLSearchParams({
+      s: String(sid),
+      m: String(mid),
+      uid: `wg_${sid}_${mid}`,
+      wj: isF ? 'mph' : 'kmh',
+      tj: isF ? 'f' : 'c',
+      p: 'WINDSPD,GUST,SMER,TMPE,FLHGT,CDC,APCP1s',
+    });
+    return `https://www.windguru.cz/widget-fcst-iframe.php?${params.toString()}`;
+  }
+
+  function buildProviderDeepLinks({ lat, lon, spotId }) {
+    if (!isValidLatLon(lat, lon)) {
+      return { windy: '', meteoblue: '', windguru: '' };
+    }
+    const latStr = Number(lat).toFixed(3);
+    const lonStr = Number(lon).toFixed(3);
+    const slug = buildMeteoblueCoordSlug(lat, lon);
+    const sid = Number(spotId);
+    const windguru =
+      Number.isInteger(sid) && sid > 0
+        ? `https://www.windguru.cz/${sid}`
+        : `https://www.windguru.cz/map/?lat=${latStr}&lon=${lonStr}&zoom=9`;
+    return {
+      windy: `https://www.windy.com/${latStr}/${lonStr}?gust,${latStr},${lonStr},9`,
+      meteoblue: `https://www.meteoblue.com/en/weather/week/${slug}`,
+      windguru,
+    };
+  }
+
   return {
     MAX_CITIES,
     MODEL_DEFS,
+    TRAIL_MODEL_IDS,
+    WINDGURU_SPOTS,
     describeWmoCode,
     haversineKm,
     isInSingaporeBox,
@@ -1536,6 +2108,10 @@
     convertTemp,
     formatTemp,
     formatWind,
+    formatWindSpeedNum,
+    windCompassLabel,
+    circularMeanDeg,
+    gustSeverityTone,
     formatRelativeAge,
     dewPointComfort,
     uvCategory,
@@ -1543,6 +2119,7 @@
     detectBestMatchAlias,
     flattenCurrent,
     computeMultiModelConsensus,
+    getTrailViewRows,
     parseMinutely15,
     parseCompareBatchResponse,
     parseNeaSingapore,
@@ -1550,6 +2127,12 @@
     parseNwsAlerts,
     buildHeroView,
     buildLayeringAdvice,
+    findWindguruSpotsForCity,
+    buildWindyEmbedUrl,
+    buildMeteoblueCoordSlug,
+    buildMeteoblueEmbedUrl,
+    buildWindguruEmbedUrl,
+    buildProviderDeepLinks,
     sanitizeCityName,
     sanitizeDateRange,
     extractCitiesFromCityFlowPayload,

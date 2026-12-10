@@ -10,7 +10,7 @@
 // Live Weather and City Flow share one GitHub Pages origin, so they also
 // share Cache Storage. Only ever delete caches with this app's own prefix.
 const CACHE_PREFIX = 'live-weather-shell-';
-const CACHE_NAME = `${CACHE_PREFIX}v10`;
+const CACHE_NAME = `${CACHE_PREFIX}v11`;
 const SHELL_ASSETS = [
   './',
   './index.html',
