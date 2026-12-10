@@ -63,7 +63,16 @@ function makeMockForecast(latCount) {
     }
   }
   const makeOne = (idx) => {
-    const models = ['best_match', 'ecmwf_ifs', 'ecmwf_aifs025_single', 'icon_seamless', 'gfs_seamless'];
+    const models = [
+      'best_match',
+      'ecmwf_ifs',
+      'ecmwf_aifs025_single',
+      'icon_seamless',
+      'gfs_seamless',
+      'ukmo_global_deterministic_10km',
+      'gem_global',
+      'meteofrance_arpege_world',
+    ];
     const hourly = { time: hours };
     const daily = { time: days };
     const current = { time: '2026-12-09T12:00' };
@@ -74,7 +83,19 @@ function makeMockForecast(latCount) {
       hourly[`precipitation_${m}`] = hours.map(() => 0);
       hourly[`weather_code_${m}`] = hours.map(() => 2);
       hourly[`wind_speed_10m_${m}`] = hours.map(() => 14);
+      hourly[`wind_direction_10m_${m}`] = hours.map(() => 240);
+      hourly[`wind_gusts_10m_${m}`] = hours.map(() => (m === 'ecmwf_aifs025_single' ? null : 28));
       hourly[`relative_humidity_2m_${m}`] = hours.map(() => 62);
+      hourly[`cloud_cover_${m}`] = hours.map(() => 45);
+      hourly[`cloud_cover_low_${m}`] = hours.map(() => 25);
+      hourly[`cloud_cover_mid_${m}`] = hours.map(() => 35);
+      hourly[`cloud_cover_high_${m}`] = hours.map(() => 20);
+      if (m === 'best_match' || m === 'gfs_seamless') {
+        hourly[`uv_index_${m}`] = hours.map((_, i) => (i % 24 >= 9 && i % 24 <= 15 ? 4 : 0));
+      }
+      if (m === 'best_match' || m === 'gfs_seamless' || m === 'icon_seamless') {
+        hourly[`freezing_level_height_${m}`] = hours.map(() => 1850);
+      }
       hourly[`is_day_${m}`] = hours.map((_, i) => (i % 24 >= 7 && i % 24 < 19 ? 1 : 0));
       daily[`temperature_2m_max_${m}`] = days.map(() => 16 + idx);
       daily[`temperature_2m_min_${m}`] = days.map(() => 7 + idx);
@@ -85,6 +106,8 @@ function makeMockForecast(latCount) {
       daily[`sunset_${m}`] = days.map((d) => `${d}T16:32`);
       daily[`uv_index_max_${m}`] = days.map(() => 3);
       daily[`wind_speed_10m_max_${m}`] = days.map(() => 22);
+      daily[`wind_gusts_10m_max_${m}`] = days.map(() => (m === 'ecmwf_aifs025_single' ? null : 36));
+      daily[`wind_direction_10m_dominant_${m}`] = days.map(() => 240);
       current[`temperature_2m_${m}`] = 13.5 + idx;
       current[`apparent_temperature_${m}`] = 12.1 + idx;
       current[`relative_humidity_2m_${m}`] = 60;
@@ -207,7 +230,11 @@ async function launchCdp(chromePath) {
         ws.close();
       } catch (_err) {}
       proc.kill('SIGKILL');
-      fs.rmSync(userDataDir, { recursive: true, force: true });
+      try {
+        fs.rmSync(userDataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+      } catch (_err) {
+        // Ignore async Chrome child process flush race during tmp cleanup
+      }
     },
   };
 }
@@ -241,6 +268,7 @@ async function run() {
     });
     cdp.on('Fetch.requestPaused', async (ev) => {
       const url = ev.request.url;
+      let contentType = 'application/json';
       let body = '{}';
       if (url.includes('api.open-meteo.com/v1/forecast')) {
         const u = new URL(url);
@@ -249,12 +277,19 @@ async function run() {
         body = JSON.stringify(makeMockForecast(lats.length));
       } else if (url.includes('air-quality-api.open-meteo.com')) {
         body = JSON.stringify({ current: { uv_index: 2, us_aqi: 28, pm2_5: 5.1 } });
+      } else if (
+        url.includes('embed.windy.com') ||
+        url.includes('meteoblue.com') ||
+        url.includes('windguru.cz')
+      ) {
+        contentType = 'text/html; charset=utf-8';
+        body = '<!doctype html><html><body>mock provider widget</body></html>';
       }
       await cdp.send('Fetch.fulfillRequest', {
         requestId: ev.requestId,
         responseCode: 200,
         responseHeaders: [
-          { name: 'Content-Type', value: 'application/json' },
+          { name: 'Content-Type', value: contentType },
           { name: 'Access-Control-Allow-Origin', value: '*' },
         ],
         body: Buffer.from(body).toString('base64'),
@@ -287,6 +322,11 @@ async function run() {
       days: document.querySelectorAll('#date-pills .day-row').length,
       tiles: document.querySelectorAll('#conditions-grid .cond-tile').length,
       nowcastDry: document.getElementById('nowcast-card')?.classList.contains('is-dry') || false,
+      trailVisible: !document.getElementById('trail-card')?.classList.contains('hidden'),
+      trailCols: document.querySelectorAll('#trail-table thead th').length,
+      trailTabs: document.querySelectorAll('#trail-model-tabs .seg-pill').length,
+      modelRows: document.querySelectorAll('#model-rows tr').length,
+      startupIframes: document.querySelectorAll('#provider-stage iframe').length,
       cls: window.__cls || 0,
     })`);
 
@@ -295,7 +335,38 @@ async function run() {
     assert.equal(state.days, 10, `Expected 10 forecast rows, got ${state.days}`);
     assert.ok(state.tiles >= 4, `Expected condition tiles, got ${state.tiles}`);
     assert.equal(state.nowcastDry, true, 'Expected dry single-line nowcast');
+    assert.equal(state.trailVisible, true, 'Expected Wind & Mountain card visible');
+    assert.ok(state.trailCols >= 9, `Expected 3h columns in Wind & Mountain table, got ${state.trailCols}`);
+    assert.equal(state.trailTabs, 4, `Expected 4 trail model tabs, got ${state.trailTabs}`);
+    assert.equal(state.modelRows, 8, `Expected 8 models in consensus table, got ${state.modelRows}`);
+    assert.equal(state.startupIframes, 0, 'Expected 0 provider iframes before disclosure is opened');
     assert.ok(state.cls < 0.15, `CLS too high: ${state.cls}`);
+
+    // Switch Wind & Mountain tab to GFS 13km (Windguru)
+    await evalJs(`document.querySelectorAll('#trail-model-tabs .seg-pill')[1].click()`);
+    const gfsNote = await evalJs(`document.getElementById('trail-footnote')?.textContent || ''`);
+    assert.match(gfsNote, /Windguru/i, `Expected Windguru note after clicking GFS 13km tab, got: ${gfsNote}`);
+
+    // Open Windy / Meteoblue / Windguru disclosure and verify lazy-loaded iframe switching + cleanup
+    await evalJs(`document.querySelector('#providers-disclosure summary').click()`);
+    await new Promise((r) => setTimeout(r, 250));
+    const windySrc = await evalJs(`document.querySelector('#provider-stage iframe')?.src || ''`);
+    assert.ok(windySrc.startsWith('https://embed.windy.com/embed.html?'), `Expected Windy iframe, got: ${windySrc}`);
+
+    await evalJs(`document.querySelector('#provider-tabs [data-provider="meteoblue"]').click()`);
+    await new Promise((r) => setTimeout(r, 200));
+    const mbSrc = await evalJs(`document.querySelector('#provider-stage iframe')?.src || ''`);
+    assert.ok(mbSrc.startsWith('https://www.meteoblue.com/en/weather/widget/three/'), `Expected Meteoblue iframe, got: ${mbSrc}`);
+
+    await evalJs(`document.querySelector('#provider-tabs [data-provider="windguru"]').click()`);
+    await new Promise((r) => setTimeout(r, 200));
+    const wgSrc = await evalJs(`document.querySelector('#provider-stage iframe')?.src || ''`);
+    assert.ok(wgSrc.startsWith('https://www.windguru.cz/widget-fcst-iframe.php?'), `Expected Windguru iframe, got: ${wgSrc}`);
+
+    await evalJs(`document.querySelector('#providers-disclosure summary').click()`);
+    await new Promise((r) => setTimeout(r, 150));
+    const closedIframes = await evalJs(`document.querySelectorAll('#provider-stage iframe').length`);
+    assert.equal(closedIframes, 0, 'Expected iframe to unmount when provider disclosure closes');
 
     // Open Compare modal and verify 1 batch request loads all trip stops.
     await evalJs(`document.getElementById('compare-btn').click()`);
@@ -310,7 +381,7 @@ async function run() {
 
     assert.deepEqual(errors, [], `Browser errors detected: ${errors.join('; ')}`);
     console.log(
-      `PASS weather smoke (${state.city} ${state.temp}, ${state.days} days, ${compareCards.populated}/${compareCards.total} compare in ${compareRequests} request, CLS ${state.cls.toFixed(4)})`
+      `PASS weather smoke (${state.city} ${state.temp}, ${state.days} days, ${state.modelRows} models, 3 providers lazy-loaded, ${compareCards.populated}/${compareCards.total} compare in ${compareRequests} request, CLS ${state.cls.toFixed(4)})`
     );
   } finally {
     cdp.close();

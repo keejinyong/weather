@@ -11,7 +11,8 @@
   const CACHE_KEY = 'cityweather_cache_v1';
   const TRIP_STOPS_UPDATED_KEY = 'cityweather_trip_stops_updated_v1';
   const CACHE_TTL_MS = 3 * 60 * 1000;
-  const MODELS_PARAM = 'best_match,ecmwf_ifs,ecmwf_aifs025_single,icon_seamless,gfs_seamless';
+  const MODELS_PARAM =
+    'best_match,ecmwf_ifs,ecmwf_aifs025_single,icon_seamless,gfs_seamless,ukmo_global_deterministic_10km,gem_global,meteofrance_arpege_world';
 
   const DEFAULT_CITIES = [
     { id: 'starter-ny', name: 'New York', lat: 40.713, lon: -73.9934, tz: 'America/New_York', country: 'United States', countryCode: 'US', dateRange: '7-9 Dec', source: 'starter' },
@@ -29,6 +30,14 @@
     gpsStatus: 'idle', // idle | locating | ok | denied | unavailable
     gpsError: '',
     shareScope: 'city', // city | all
+    trailModel: 'consensus', // consensus | gfs_seamless | ecmwf_ifs | icon_seamless
+    providerTab: 'windy', // windy | meteoblue | windguru
+    windyOverlay: 'gust', // gust | wind | rain | clouds | temp
+    windyProduct: 'ecmwf', // ecmwf | gfs | icon
+    meteoblueView: 'three', // three | daily
+    windguruModel: 3, // 3 (GFS 13km) | 100 (WG Mix) | 43 (ICON 13km) | 59 (GDPS 15km)
+    windguruSpotId: null,
+    lastProviderIframeUrl: '',
     weatherByKey: new Map(),
     compareByKey: new Map(),
     compareAbortCtrl: null,
@@ -702,7 +711,8 @@
 
     const existing = state.weatherByKey.get(key);
     const now = Date.now();
-    if (!force && existing && !existing.offline && now - existing.fetchedAt < CACHE_TTL_MS) {
+    const hasTrailData = Array.isArray(existing?.consensus?.trailSlots);
+    if (!force && existing && !existing.offline && hasTrailData && now - existing.fetchedAt < CACHE_TTL_MS) {
       return existing;
     }
 
@@ -717,8 +727,8 @@
         `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}` +
         `&current=temperature_2m,apparent_temperature,relative_humidity_2m,dew_point_2m,precipitation,rain,showers,snowfall,weather_code,cloud_cover,surface_pressure,wind_speed_10m,wind_direction_10m,wind_gusts_10m,is_day` +
         `&minutely_15=temperature_2m,precipitation,weather_code&forecast_minutely_15=12` +
-        `&hourly=temperature_2m,apparent_temperature,precipitation_probability,precipitation,weather_code,wind_speed_10m,relative_humidity_2m,is_day` +
-        `&daily=temperature_2m_max,temperature_2m_min,apparent_temperature_max,apparent_temperature_min,precipitation_probability_max,precipitation_sum,weather_code,sunrise,sunset,uv_index_max,wind_speed_10m_max` +
+        `&hourly=temperature_2m,apparent_temperature,precipitation_probability,precipitation,weather_code,wind_speed_10m,wind_direction_10m,wind_gusts_10m,relative_humidity_2m,cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high,uv_index,freezing_level_height,is_day` +
+        `&daily=temperature_2m_max,temperature_2m_min,apparent_temperature_max,apparent_temperature_min,precipitation_probability_max,precipitation_sum,weather_code,sunrise,sunset,uv_index_max,wind_speed_10m_max,wind_gusts_10m_max,wind_direction_10m_dominant` +
         `&models=${MODELS_PARAM}&timezone=auto&forecast_days=10`;
       const aqUrl =
         `https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${lat}&longitude=${lon}` +
@@ -1477,10 +1487,245 @@
     });
   }
 
+  const TRAIL_TAB_LABELS = {
+    consensus: 'Consensus',
+    gfs_seamless: 'GFS 13km',
+    ecmwf_ifs: 'ECMWF 9km',
+    icon_seamless: 'ICON',
+  };
+
+  function shortDayTag(dateIso, todayIso) {
+    if (!dateIso) return '';
+    if (dateIso === todayIso) return 'Today';
+    const [y, m, d] = dateIso.split('-').map(Number);
+    const dt = new Date(Date.UTC(y, m - 1, d, 12, 0, 0));
+    return new Intl.DateTimeFormat('en-US', { weekday: 'short', timeZone: 'UTC' }).format(dt);
+  }
+
+  function renderTrailCard(entry, ctx) {
+    const card = document.getElementById('trail-card');
+    const subEl = document.getElementById('trail-subtitle');
+    const tabsEl = document.getElementById('trail-model-tabs');
+    const chipsEl = document.getElementById('trail-summary-chips');
+    const tableEl = document.getElementById('trail-table');
+    const footEl = document.getElementById('trail-footnote');
+    if (!card || !tableEl) return;
+
+    clearNode(tabsEl);
+    clearNode(chipsEl);
+    clearNode(tableEl);
+
+    if (!entry?.consensus || !ctx) {
+      card.classList.add('hidden');
+      return;
+    }
+
+    const view = E.getTrailViewRows(entry.consensus, {
+      selectedDate: ctx.selectedDate,
+      isToday: ctx.hero.isToday,
+      modelId: state.trailModel,
+    });
+    if (!view.rows.length || !view.summary) {
+      card.classList.add('hidden');
+      return;
+    }
+
+    card.classList.remove('hidden');
+    const speedUnit = state.unit === 'f' ? 'mph' : 'km/h';
+    subEl.textContent = ctx.hero.isToday
+      ? `Next 48h · 3h steps (${speedUnit})`
+      : `${E.formatDatePillLabel(ctx.selectedDate, ctx.todayDate)} · 3h (${speedUnit})`;
+
+    for (const mid of view.availableModels) {
+      const active = view.modelId === mid;
+      const btn = el('button', `seg-pill${active ? ' active' : ''}`, TRAIL_TAB_LABELS[mid] || mid);
+      btn.type = 'button';
+      btn.setAttribute('role', 'tab');
+      btn.setAttribute('aria-selected', String(active));
+      btn.addEventListener('click', () => {
+        state.trailModel = mid;
+        renderTrailCard(entry, ctx);
+      });
+      tabsEl.appendChild(btn);
+    }
+
+    const sum = view.summary;
+    const chips = [];
+    if (isNum(sum.peakGustKmh)) {
+      const dir = E.windCompassLabel(sum.dominantDirDeg);
+      chips.push({
+        label: `Peak gusts ${E.formatWind(sum.peakGustKmh, state.unit)}${dir ? ` ${dir}` : ''}`,
+        tone: E.gustSeverityTone(sum.peakGustKmh),
+      });
+    } else if (isNum(sum.peakWindKmh)) {
+      const dir = E.windCompassLabel(sum.dominantDirDeg);
+      chips.push({
+        label: `Peak wind ${E.formatWind(sum.peakWindKmh, state.unit)}${dir ? ` ${dir}` : ''}`,
+        tone: E.gustSeverityTone(sum.peakWindKmh),
+      });
+    }
+    if (sum.bestClearSlot) {
+      const dayPrefix =
+        ctx.hero.isToday && sum.bestClearSlot.date !== ctx.todayDate
+          ? `${shortDayTag(sum.bestClearSlot.date, ctx.todayDate)} `
+          : '';
+      chips.push({
+        label: `Best visibility ${dayPrefix}${sum.bestClearSlot.hourLabel} (${sum.bestClearSlot.cloudPct}% low cloud)`,
+        tone: 'clear',
+      });
+    }
+    if (isNum(sum.freezingMinM) && isNum(sum.freezingMaxM)) {
+      const fzTxt =
+        sum.freezingMinM === sum.freezingMaxM
+          ? `0°C level ${sum.freezingMinM}m`
+          : `0°C level ${sum.freezingMinM} to ${sum.freezingMaxM}m`;
+      chips.push({ label: fzTxt, tone: 'freeze' });
+    }
+
+    if (chips.length) {
+      chipsEl.classList.remove('hidden');
+      for (const c of chips) {
+        chipsEl.appendChild(el('span', `trail-chip tone-${c.tone}`, c.label));
+      }
+    } else {
+      chipsEl.classList.add('hidden');
+    }
+
+    // Build Windguru-style horizontal matrix (sticky left metric column)
+    const thead = document.createElement('thead');
+    const headTr = document.createElement('tr');
+    headTr.appendChild(el('th', 'trail-row-label', 'Time'));
+    let prevDate = '';
+    for (const r of view.rows) {
+      const th = document.createElement('th');
+      th.scope = 'col';
+      if (r.date !== prevDate) {
+        th.appendChild(el('span', 'trail-day-tag', shortDayTag(r.date, ctx.todayDate)));
+        prevDate = r.date;
+      }
+      th.appendChild(document.createTextNode(`${r.hourLabel.slice(0, 2)}h`));
+      headTr.appendChild(th);
+    }
+    thead.appendChild(headTr);
+    tableEl.appendChild(thead);
+
+    const tbody = document.createElement('tbody');
+    const appendMetricRow = (label, cellBuilder) => {
+      const tr = document.createElement('tr');
+      const th = el('th', 'trail-row-label', label);
+      th.scope = 'row';
+      tr.appendChild(th);
+      for (const r of view.rows) {
+        const td = document.createElement('td');
+        cellBuilder(td, r);
+        tr.appendChild(td);
+      }
+      tbody.appendChild(tr);
+    };
+
+    appendMetricRow(`Wind`, (td, r) => {
+      const wrap = el('div', 'trail-wind-cell');
+      wrap.appendChild(el('span', 'trail-wind-val', E.formatWindSpeedNum(r.windKmh, state.unit)));
+      if (isNum(r.windDirDeg)) {
+        const dirWrap = el('span', 'trail-dir-wrap');
+        const arrow = el('span', 'wind-arrow', '↓');
+        arrow.style.transform = `rotate(${r.windDirDeg}deg)`;
+        arrow.setAttribute('aria-hidden', 'true');
+        dirWrap.appendChild(arrow);
+        dirWrap.appendChild(document.createTextNode(E.windCompassLabel(r.windDirDeg)));
+        wrap.appendChild(dirWrap);
+      }
+      td.appendChild(wrap);
+    });
+
+    if (sum.hasGusts) {
+      appendMetricRow('Gusts', (td, r) => {
+        if (!isNum(r.gustKmh)) {
+          td.appendChild(el('span', 'trail-muted', '--'));
+          return;
+        }
+        const tone = E.gustSeverityTone(r.gustKmh);
+        td.appendChild(el('span', `gust-badge tone-${tone}`, E.formatWindSpeedNum(r.gustKmh, state.unit)));
+      });
+    }
+
+    appendMetricRow('Temp', (td, r) => {
+      td.textContent = E.formatTemp(r.tempC, state.unit, 0);
+    });
+
+    appendMetricRow('Rain', (td, r) => {
+      if (isNum(r.precipMm) && r.precipMm >= 0.1) {
+        td.appendChild(el('span', 'trail-rain-wet', r.precipMm.toFixed(1)));
+      } else {
+        td.appendChild(el('span', 'trail-muted', '0'));
+      }
+    });
+
+    if (sum.hasClouds) {
+      appendMetricRow('Cloud L·M·H', (td, r) => {
+        const wrap = el('div', 'cloud-bars');
+        const hasLayers = isNum(r.cloudLowPct) || isNum(r.cloudMidPct) || isNum(r.cloudHighPct);
+        if (hasLayers) {
+          const barRow = el('div', 'cloud-bar-row');
+          for (const [val, cls] of [
+            [r.cloudLowPct, 'layer-low'],
+            [r.cloudMidPct, 'layer-mid'],
+            [r.cloudHighPct, 'layer-high'],
+          ]) {
+            const bar = el('span', 'cloud-bar');
+            const fill = el('span', `cloud-bar-fill ${cls}`);
+            const pct = isNum(val) ? Math.max(0, Math.min(100, val)) : 0;
+            fill.style.height = `${pct}%`;
+            bar.appendChild(fill);
+            barRow.appendChild(bar);
+          }
+          barRow.title = `Low ${r.cloudLowPct ?? '--'}% · Mid ${r.cloudMidPct ?? '--'}% · High ${r.cloudHighPct ?? '--'}%`;
+          wrap.appendChild(barRow);
+        }
+        const tot = isNum(r.cloudPct) ? `${r.cloudPct}%` : isNum(r.cloudLowPct) ? `${r.cloudLowPct}%` : '--';
+        wrap.appendChild(el('span', 'cloud-pct-txt', tot));
+        td.appendChild(wrap);
+      });
+    }
+
+    if (sum.hasUv) {
+      appendMetricRow('UV', (td, r) => {
+        if (!isNum(r.uvIndex) || r.uvIndex <= 0) {
+          td.appendChild(el('span', 'trail-muted', '0'));
+          return;
+        }
+        const uvRound = Math.round(r.uvIndex);
+        td.appendChild(el('span', uvRound >= 6 ? 'trail-uv-hi' : '', String(uvRound)));
+      });
+    }
+
+    if (sum.hasFreezingLevel) {
+      appendMetricRow('0°C Lvl', (td, r) => {
+        if (!isNum(r.freezingLevelM)) {
+          td.appendChild(el('span', 'trail-muted', '--'));
+          return;
+        }
+        const rounded = Math.round(r.freezingLevelM / 50) * 50;
+        td.appendChild(el('span', rounded <= 1600 ? 'trail-fz-low' : '', `${rounded}m`));
+      });
+    }
+
+    tableEl.appendChild(tbody);
+
+    const modelNotes = {
+      consensus: `8-model blend (ECMWF, GFS, ICON, UKMO, GEM, ARPEGE). Wind in ${speedUnit}, rain in mm. Cached offline.`,
+      gfs_seamless: `NOAA GFS 13km (Windguru flagship model). Wind in ${speedUnit}, rain in mm. Cached offline.`,
+      ecmwf_ifs: `ECMWF IFS 9km (Windy flagship model). Wind in ${speedUnit}, rain in mm. Cached offline.`,
+      icon_seamless: `DWD ICON (shared by Windy, Windguru, and Meteoblue). Wind in ${speedUnit}, rain in mm. Cached offline.`,
+    };
+    footEl.textContent = modelNotes[view.modelId] || modelNotes.consensus;
+  }
+
   function renderModelsBreakdown(entry, ctx) {
     const confPill = document.getElementById('model-confidence-pill');
     const spreadLabels = document.getElementById('model-spread-labels');
     const spreadTrack = document.getElementById('model-spread-track');
+    const gustSpreadEl = document.getElementById('model-gust-spread');
     const tbody = document.getElementById('model-rows');
     const noteEl = document.getElementById('model-note');
 
@@ -1490,6 +1735,7 @@
 
     if (!entry?.consensus || !ctx) {
       confPill.textContent = 'Waiting...';
+      if (gustSpreadEl) gustSpreadEl.classList.add('hidden');
       noteEl.textContent = '';
       return;
     }
@@ -1546,12 +1792,34 @@
       }
     }
 
+    if (gustSpreadEl) {
+      const distinctGusts = rows
+        .filter((m) => !m.isAlias)
+        .map((m) => (isToday ? m.windGustsKmh : m.windGustsMaxKmh))
+        .filter((v) => isNum(v));
+      if (distinctGusts.length >= 2) {
+        const gMin = Math.min(...distinctGusts);
+        const gMax = Math.max(...distinctGusts);
+        gustSpreadEl.textContent = `Gust spread across ${distinctGusts.length} models: ${E.formatWind(gMin, state.unit)} to ${E.formatWind(gMax, state.unit)}`;
+        gustSpreadEl.classList.remove('hidden');
+      } else {
+        gustSpreadEl.classList.add('hidden');
+      }
+    }
+
     if (isNum(stationTemp)) {
       const tr = el('tr', 'sensor-row');
       const tdSrc = el('td', '', entry.station.provider);
       tdSrc.appendChild(el('span', 'model-sub', `${entry.station.stationName} · ${entry.station.ageMin}m ago`));
       tr.appendChild(tdSrc);
       tr.appendChild(el('td', '', E.formatTemp(stationTemp, state.unit, 1)));
+      tr.appendChild(
+        el(
+          'td',
+          '',
+          isNum(entry.station.windGustsKmh) ? E.formatWind(entry.station.windGustsKmh, state.unit) : '--'
+        )
+      );
       tr.appendChild(
         el(
           'td',
@@ -1578,21 +1846,25 @@
         hasVal && activeWeightSum > 0
           ? Math.round((m.weight / activeWeightSum) * 100)
           : Math.round(m.weight * 100);
+      const tagPrefix = m.providerTag && !m.isAlias ? `${m.providerTag} · ` : '';
       const subText = m.isAlias
         ? 'Mirrors global model (not double-counted)'
         : hasVal
-          ? `${effPct}% weight`
-          : 'Beyond model horizon';
+          ? `${tagPrefix}${effPct}%`
+          : `${tagPrefix}beyond horizon`;
       tdSrc.appendChild(el('span', 'model-sub', subText));
       tr.appendChild(tdSrc);
 
+      const gustVal = isToday ? m.windGustsKmh : m.windGustsMaxKmh;
       if (isToday) {
         tr.appendChild(el('td', '', E.formatTemp(m.tempC, state.unit, 1)));
+        tr.appendChild(el('td', '', isNum(gustVal) ? E.formatWind(gustVal, state.unit) : '--'));
         tr.appendChild(el('td', '', isNum(m.precipProb) ? `${m.precipProb}%` : '--'));
       } else {
         const hi = E.formatTemp(m.maxTempC, state.unit, 0);
         const lo = E.formatTemp(m.minTempC, state.unit, 0);
-        tr.appendChild(el('td', '', isNum(m.maxTempC) ? `${lo}..${hi}` : '7-day limit'));
+        tr.appendChild(el('td', '', isNum(m.maxTempC) ? `${lo}..${hi}` : '--'));
+        tr.appendChild(el('td', '', isNum(gustVal) ? E.formatWind(gustVal, state.unit) : '--'));
         tr.appendChild(
           el(
             'td',
@@ -1609,8 +1881,8 @@
     }
 
     noteEl.textContent = entry.consensus.bestMatchAlias
-      ? `Open-Meteo Best Match resolves to ${entry.consensus.bestMatchLabel} here and is de-duplicated automatically.`
-      : 'Regional High-Res runs a distinct local grid here alongside ECMWF AIFS, ECMWF IFS, DWD ICON, and NOAA GFS.';
+      ? `Open-Meteo Best Match resolves to ${entry.consensus.bestMatchLabel} here and is de-duplicated automatically alongside ECMWF, GFS, ICON, UKMO, GEM, and ARPEGE.`
+      : 'Combines Regional High-Res with ECMWF (Windy), NOAA GFS 13km (Windguru), DWD ICON, UKMO 10km, Canadian GEM, and Météo-France ARPEGE (Meteoblue MultiModel).';
   }
 
   const COND_ICON_PATHS = {
@@ -1672,11 +1944,17 @@
     if (ctx.hero.isToday) {
       const wind = st?.windKmh ?? cNow.windKmh;
       const gust = st?.windGustsKmh ?? cNow.windGustsKmh;
+      const dir = E.windCompassLabel(cNow.windDirectionDeg);
+      const windParts = [];
+      if (isNum(gust)) windParts.push(`Gusts ${E.formatWind(gust, state.unit)}`);
+      if (isNum(day?.windGustsMaxKmh) && (!isNum(gust) || day.windGustsMaxKmh > gust + 5)) {
+        windParts.push(`Day peak ${E.formatWind(day.windGustsMaxKmh, state.unit)}`);
+      }
       addConditionTile(
         grid,
         'Wind',
-        E.formatWind(wind, state.unit),
-        isNum(gust) ? `Gusts ${E.formatWind(gust, state.unit)}` : '10m surface wind'
+        `${E.formatWind(wind, state.unit)}${dir ? ` ${dir}` : ''}`,
+        windParts.length ? windParts.join(' · ') : '10m surface wind'
       );
 
       addConditionTile(
@@ -1719,11 +1997,15 @@
         );
       }
     } else if (day) {
+      const dir = E.windCompassLabel(day.windDirectionDeg);
+      const gustDetail = isNum(day.windGustsMaxKmh)
+        ? `Gusts up to ${E.formatWind(day.windGustsMaxKmh, state.unit)}`
+        : 'Max daily wind';
       addConditionTile(
         grid,
         'Peak Wind',
-        E.formatWind(day.windMaxKmh, state.unit),
-        'Max daily wind'
+        `${E.formatWind(day.windMaxKmh, state.unit)}${dir ? ` ${dir}` : ''}`,
+        gustDetail
       );
       addConditionTile(
         grid,
@@ -1748,6 +2030,243 @@
     }
   }
 
+  const WINDY_OVERLAY_OPTS = [
+    ['gust', 'Gusts'],
+    ['wind', 'Wind'],
+    ['rain', 'Rain'],
+    ['clouds', 'Clouds'],
+    ['temp', 'Temp'],
+  ];
+
+  const WINDY_PRODUCT_OPTS = [
+    ['ecmwf', 'ECMWF'],
+    ['gfs', 'GFS'],
+    ['icon', 'ICON'],
+  ];
+
+  const METEOBLUE_VIEW_OPTS = [
+    ['three', '3-Hour (4d)'],
+    ['daily', '7-Day Daily'],
+  ];
+
+  const WINDGURU_MODEL_OPTS = [
+    [3, 'GFS 13km'],
+    [100, 'WG Mix'],
+    [43, 'ICON 13km'],
+    [59, 'GDPS 15km'],
+  ];
+
+  function addControlRow(container, label, options, currentVal, onPick) {
+    const row = el('div', 'provider-control-row');
+    row.appendChild(el('span', 'provider-control-label', label));
+    for (const [val, txt] of options) {
+      const active = val === currentVal;
+      const btn = el('button', `seg-pill${active ? ' active' : ''}`, txt);
+      btn.type = 'button';
+      btn.addEventListener('click', () => onPick(val));
+      row.appendChild(btn);
+    }
+    container.appendChild(row);
+  }
+
+  function renderProvidersDisclosure(city, entry) {
+    const details = document.getElementById('providers-disclosure');
+    const statusPill = document.getElementById('provider-status-pill');
+    const tabsWrap = document.getElementById('provider-tabs');
+    const controlsEl = document.getElementById('provider-controls');
+    const stageEl = document.getElementById('provider-stage');
+    const footEl = document.getElementById('provider-footer-row');
+    if (!details || !stageEl) return;
+
+    const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
+    const spots = city ? E.findWindguruSpotsForCity(city) : [];
+
+    if (statusPill) {
+      if (offline) {
+        statusPill.textContent = 'Offline';
+      } else if (spots.length > 1) {
+        statusPill.textContent = `${spots.length} trail spots`;
+      } else {
+        statusPill.textContent = 'Live views';
+      }
+    }
+
+    // Keep closed disclosure completely idle (no iframes, no network calls, zero memory)
+    if (!details.open || !city) {
+      clearNode(controlsEl);
+      clearNode(stageEl);
+      clearNode(footEl);
+      state.lastProviderIframeUrl = '';
+      return;
+    }
+
+    if (tabsWrap) {
+      for (const btn of tabsWrap.querySelectorAll('.provider-tab')) {
+        const isActive = btn.dataset.provider === state.providerTab;
+        btn.classList.toggle('active', isActive);
+        btn.setAttribute('aria-selected', String(isActive));
+      }
+    }
+
+    if (!spots.some((s) => s.id === state.windguruSpotId)) {
+      state.windguruSpotId = spots.length ? spots[0].id : null;
+    }
+
+    clearNode(controlsEl);
+    clearNode(footEl);
+
+    const links = E.buildProviderDeepLinks({
+      lat: city.lat,
+      lon: city.lon,
+      spotId: state.windguruSpotId,
+    });
+
+    const showEmptyState = (title, msg, extHref, extLabel, showJumpGfs) => {
+      clearNode(stageEl);
+      state.lastProviderIframeUrl = '';
+      const box = el('div', 'provider-empty');
+      box.appendChild(el('strong', '', title));
+      box.appendChild(el('span', '', msg));
+      const actions = el('div', 'provider-empty-actions');
+      if (showJumpGfs) {
+        const jumpBtn = el('button', 'glass-btn small-btn', 'View GFS 13km Offline Table');
+        jumpBtn.type = 'button';
+        jumpBtn.addEventListener('click', () => {
+          state.trailModel = 'gfs_seamless';
+          render();
+          document.getElementById('trail-card')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        });
+        actions.appendChild(jumpBtn);
+      }
+      if (extHref) {
+        const a = el('a', 'glass-btn subtle-btn small-btn', extLabel);
+        a.href = extHref;
+        a.target = '_blank';
+        a.rel = 'noopener noreferrer';
+        actions.appendChild(a);
+      }
+      box.appendChild(actions);
+      stageEl.appendChild(box);
+    };
+
+    if (offline) {
+      showEmptyState(
+        'Live provider views need internet',
+        'No signal right now. Use the Wind & Mountain 3-hour table above for offline-cached GFS 13km, ECMWF 9km, and ICON gusts, cloud layers, and freezing levels.',
+        '',
+        '',
+        Boolean(entry?.consensus)
+      );
+      return;
+    }
+
+    let iframeUrl = '';
+    let iframeClass = 'provider-iframe';
+    let iframeTitle = 'Live weather provider';
+    let footCaption = '';
+    let extHref = '';
+    let extLabel = '';
+
+    if (state.providerTab === 'windy') {
+      addControlRow(controlsEl, 'Layer', WINDY_OVERLAY_OPTS, state.windyOverlay, (val) => {
+        state.windyOverlay = val;
+        renderProvidersDisclosure(city, entry);
+      });
+      addControlRow(controlsEl, 'Model', WINDY_PRODUCT_OPTS, state.windyProduct, (val) => {
+        state.windyProduct = val;
+        renderProvidersDisclosure(city, entry);
+      });
+      iframeUrl = E.buildWindyEmbedUrl({
+        lat: city.lat,
+        lon: city.lon,
+        overlay: state.windyOverlay,
+        product: state.windyProduct,
+        unit: state.unit,
+      });
+      iframeClass = 'provider-iframe windy-iframe';
+      iframeTitle = `Windy live map for ${city.name}`;
+      footCaption = 'Interactive Windy radar & meteogram';
+      extHref = links.windy;
+      extLabel = 'Open Windy ↗';
+    } else if (state.providerTab === 'meteoblue') {
+      addControlRow(controlsEl, 'View', METEOBLUE_VIEW_OPTS, state.meteoblueView, (val) => {
+        state.meteoblueView = val;
+        renderProvidersDisclosure(city, entry);
+      });
+      iframeUrl = E.buildMeteoblueEmbedUrl({
+        lat: city.lat,
+        lon: city.lon,
+        view: state.meteoblueView,
+        unit: state.unit,
+      });
+      iframeClass = `provider-iframe meteoblue-iframe${state.meteoblueView === 'daily' ? ' is-daily' : ''}`;
+      iframeTitle = `Meteoblue forecast for ${city.name}`;
+      footCaption = `Meteoblue dark widget (${city.lat.toFixed(2)}, ${city.lon.toFixed(2)})`;
+      extHref = links.meteoblue;
+      extLabel = 'Open Meteoblue ↗';
+    } else {
+      if (spots.length > 1) {
+        addControlRow(
+          controlsEl,
+          'Spot',
+          spots.map((s) => [s.id, s.shortName]),
+          state.windguruSpotId,
+          (val) => {
+            state.windguruSpotId = val;
+            renderProvidersDisclosure(city, entry);
+          }
+        );
+      }
+      if (spots.length) {
+        addControlRow(controlsEl, 'Model', WINDGURU_MODEL_OPTS, state.windguruModel, (val) => {
+          state.windguruModel = val;
+          renderProvidersDisclosure(city, entry);
+        });
+        iframeUrl = E.buildWindguruEmbedUrl({
+          spotId: state.windguruSpotId,
+          modelId: state.windguruModel,
+          unit: state.unit,
+        });
+        iframeClass = 'provider-iframe windguru-iframe';
+        const activeSpot = spots.find((s) => s.id === state.windguruSpotId) || spots[0];
+        iframeTitle = `Windguru forecast for ${activeSpot.name}`;
+        footCaption = `Windguru spot: ${activeSpot.name}`;
+        extHref = links.windguru;
+        extLabel = 'Open Windguru ↗';
+      } else {
+        showEmptyState(
+          `No public Windguru embed spot near ${city.name}`,
+          'Windguru widgets require a mapped public spot ID. You can read the same NOAA GFS 13km forecast offline in Wind & Mountain above, or open the Windguru map at these coordinates.',
+          links.windguru,
+          'Open Windguru Map ↗',
+          Boolean(entry?.consensus)
+        );
+        return;
+      }
+    }
+
+    if (iframeUrl && iframeUrl !== state.lastProviderIframeUrl) {
+      clearNode(stageEl);
+      const iframe = document.createElement('iframe');
+      iframe.className = iframeClass;
+      iframe.src = iframeUrl;
+      iframe.title = iframeTitle;
+      iframe.loading = 'lazy';
+      iframe.referrerPolicy = 'no-referrer';
+      stageEl.appendChild(iframe);
+      state.lastProviderIframeUrl = iframeUrl;
+    }
+
+    footEl.appendChild(el('span', '', footCaption));
+    if (extHref) {
+      const link = el('a', 'provider-ext-link', extLabel);
+      link.href = extHref;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      footEl.appendChild(link);
+    }
+  }
+
   function render() {
     document.getElementById('unit-toggle-btn').textContent = state.unit === 'f' ? '°F' : '°C';
     renderCityPills();
@@ -1762,8 +2281,10 @@
     renderLayersCard(entry, ctx);
     renderNowcast(entry, ctx);
     renderHourlyPrecision(entry, ctx);
+    renderTrailCard(entry, ctx);
     renderModelsBreakdown(entry, ctx);
     renderConditionsGrid(entry, ctx);
+    renderProvidersDisclosure(city, entry);
   }
 
   // --- Modals: Cities, Compare, Share ---
@@ -2092,9 +2613,13 @@
     const shareUrl = buildCurrentShareUrl();
     if (hero.isToday) {
       const src = hero.sourceMode === 'station' ? `${entry.station.provider} (${entry.station.stationName})` : 'Multi-model consensus';
-      return `${city.name} (${E.formatLocalClock(tz, Date.now())}): ${E.formatTemp(hero.primaryTempC, state.unit, 1)} (${hero.condition.label}), feels ${E.formatTemp(hero.feelsLikeC, state.unit, 1)}, H ${E.formatTemp(hero.hiTempC, state.unit, 0)} / L ${E.formatTemp(hero.loTempC, state.unit, 0)}, rain ${hero.precipProb}%. Source: ${src}. ${shareUrl}`;
+      const gust = entry.station?.windGustsKmh ?? entry.consensus.now.windGustsKmh;
+      const gustPart = isNum(gust) && gust >= 40 ? `, gusts ${E.formatWind(gust, state.unit)}` : '';
+      return `${city.name} (${E.formatLocalClock(tz, Date.now())}): ${E.formatTemp(hero.primaryTempC, state.unit, 1)} (${hero.condition.label}), feels ${E.formatTemp(hero.feelsLikeC, state.unit, 1)}, H ${E.formatTemp(hero.hiTempC, state.unit, 0)} / L ${E.formatTemp(hero.loTempC, state.unit, 0)}, rain ${hero.precipProb}%${gustPart}. Source: ${src}. ${shareUrl}`;
     }
-    return `${city.name} (${sel}): ${E.formatTemp(hero.loTempC, state.unit, 0)} to ${E.formatTemp(hero.hiTempC, state.unit, 0)}, ${hero.condition.label}, rain ${hero.precipProb}%. ${shareUrl}`;
+    const dayGust = hero.daySummary?.windGustsMaxKmh;
+    const dayGustPart = isNum(dayGust) && dayGust >= 40 ? `, gusts ${E.formatWind(dayGust, state.unit)}` : '';
+    return `${city.name} (${sel}): ${E.formatTemp(hero.loTempC, state.unit, 0)} to ${E.formatTemp(hero.hiTempC, state.unit, 0)}, ${hero.condition.label}, rain ${hero.precipProb}%${dayGustPart}. ${shareUrl}`;
   }
 
   function updateShareModalPreview() {
@@ -2152,6 +2677,36 @@
     });
 
     document.getElementById('pick-city-fallback-btn').addEventListener('click', openCitiesModal);
+
+    // Live provider disclosure (Windy / Meteoblue / Windguru) — lazy-loads only when opened
+    const providersDetails = document.getElementById('providers-disclosure');
+    if (providersDetails) {
+      providersDetails.addEventListener('toggle', () => {
+        const city = getActiveCity();
+        const entry = city ? hydrateCachedEntry(state.weatherByKey.get(cityCacheKey(city))) : null;
+        renderProvidersDisclosure(city, entry);
+      });
+    }
+
+    const providerTabs = document.getElementById('provider-tabs');
+    if (providerTabs) {
+      providerTabs.addEventListener('click', (e) => {
+        const btn = e.target.closest('.provider-tab');
+        if (!btn || !btn.dataset.provider) return;
+        state.providerTab = btn.dataset.provider;
+        const city = getActiveCity();
+        const entry = city ? hydrateCachedEntry(state.weatherByKey.get(cityCacheKey(city))) : null;
+        renderProvidersDisclosure(city, entry);
+      });
+    }
+
+    const refreshProvidersOnNetChange = () => {
+      const city = getActiveCity();
+      const entry = city ? hydrateCachedEntry(state.weatherByKey.get(cityCacheKey(city))) : null;
+      renderProvidersDisclosure(city, entry);
+    };
+    window.addEventListener('online', refreshProvidersOnNetChange);
+    window.addEventListener('offline', refreshProvidersOnNetChange);
 
     document.getElementById('save-shared-btn').addEventListener('click', () => {
       const incoming = state.sharedCities.map((c) => ({ ...c, source: 'trip' }));
