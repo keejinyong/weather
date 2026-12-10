@@ -106,22 +106,22 @@
           <div class="hero-station-note hidden" id="hero-station-note"></div>
         </section>
 
-        <section class="card briefing-card hidden" id="briefing-card" aria-label="Daily weather summary">
+        <section class="card briefing-card is-loading" id="briefing-card" aria-label="Daily weather summary">
           <div class="card-head briefing-head">
             <h3 class="card-title" id="briefing-title">Today's Summary</h3>
-            <span class="briefing-badge" id="briefing-badge"></span>
+            <span class="briefing-badge" id="briefing-badge">Loading</span>
           </div>
-          <p class="briefing-headline" id="briefing-headline"></p>
-          <p class="briefing-copy" id="briefing-expect"></p>
-          <p class="briefing-prepare" id="briefing-prepare"></p>
+          <p class="briefing-headline" id="briefing-headline">Preparing today's forecast...</p>
+          <p class="briefing-copy" id="briefing-expect">Pulling 8 weather models for temperature, rain timing, wind gusts, and layers.</p>
+          <p class="briefing-prepare hidden" id="briefing-prepare"></p>
         </section>
 
-        <section class="card nowcast-card hidden" id="nowcast-card" aria-label="Next 2 hours precipitation nowcast">
+        <section class="card nowcast-card is-dry" id="nowcast-card" aria-label="Next 2 hours precipitation nowcast">
           <div class="card-head">
             <h3 class="card-title">Next 2-Hour Rain</h3>
             <span class="card-badge" id="nowcast-badge">15-min</span>
           </div>
-          <p class="nowcast-summary" id="nowcast-summary"></p>
+          <p class="nowcast-summary" id="nowcast-summary">Checking next 2 hours...</p>
           <div class="nowcast-bars" id="nowcast-bars"></div>
           <div class="nowcast-nea hidden" id="nowcast-nea"></div>
         </section>
