@@ -2267,6 +2267,49 @@
     }
   }
 
+  function renderBriefingCard(entry, ctx) {
+    const card = document.getElementById('briefing-card');
+    const titleEl = document.getElementById('briefing-title');
+    const badgeEl = document.getElementById('briefing-badge');
+    const headlineEl = document.getElementById('briefing-headline');
+    const expectEl = document.getElementById('briefing-expect');
+    const prepareEl = document.getElementById('briefing-prepare');
+    if (!card) return;
+
+    if (!entry?.consensus || !ctx) {
+      card.classList.add('hidden');
+      return;
+    }
+
+    const briefing = E.buildDayBriefing({
+      hero: ctx.hero,
+      consensus: entry.consensus,
+      station: entry.station,
+      minutely15: entry.minutely15,
+      unit: state.unit,
+      todayDate: ctx.todayDate,
+    });
+    if (!briefing) {
+      card.classList.add('hidden');
+      return;
+    }
+
+    card.className = `card briefing-card tone-${briefing.tone || 'calm'}`;
+    titleEl.textContent = ctx.hero.isToday ? "Today's Summary" : `${briefing.dayLabel} Summary`;
+    badgeEl.textContent = briefing.badge;
+    headlineEl.textContent = briefing.headline;
+    expectEl.textContent = briefing.expectText;
+
+    clearNode(prepareEl);
+    if (briefing.prepareText) {
+      prepareEl.classList.remove('hidden');
+      prepareEl.appendChild(el('span', 'briefing-prepare-lead', 'How to prepare: '));
+      prepareEl.appendChild(document.createTextNode(briefing.prepareText));
+    } else {
+      prepareEl.classList.add('hidden');
+    }
+  }
+
   function render() {
     document.getElementById('unit-toggle-btn').textContent = state.unit === 'f' ? '°F' : '°C';
     renderCityPills();
@@ -2277,6 +2320,7 @@
 
     renderBanners(entry);
     const ctx = renderHeroAndTheme(city, entry);
+    renderBriefingCard(entry, ctx);
     renderDateStrip(entry, ctx);
     renderLayersCard(entry, ctx);
     renderNowcast(entry, ctx);

@@ -1755,8 +1755,9 @@
       hero.isToday ? cNow.weatherCode : null,
       ...dayHours.map((h) => h.weatherCode),
     ].filter(isNum);
+    const airColdC = isNum(hero.loTempC) ? hero.loTempC : effectiveColdC;
     const isSnow =
-      codes.some((code) => SNOW_CODES.has(code)) || (precipProb >= 40 && effectiveColdC <= 1);
+      codes.some((code) => SNOW_CODES.has(code)) || (precipProb >= 40 && airColdC <= 1);
 
     const uvCandidates = [
       hero.airQuality?.uvIndex,
@@ -1878,6 +1879,330 @@
       badge,
       layers,
       chips: chips.slice(0, 4),
+    };
+  }
+
+  function joinNaturalList(items) {
+    const clean = (items || []).filter(Boolean);
+    if (!clean.length) return '';
+    if (clean.length === 1) return clean[0];
+    if (clean.length === 2) return `${clean[0]} and ${clean[1]}`;
+    return `${clean.slice(0, -1).join(', ')}, and ${clean[clean.length - 1]}`;
+  }
+
+  function withArticle(rawPhrase) {
+    const s = String(rawPhrase || '').trim();
+    if (!s) return '';
+    let lower = s.charAt(0).toLowerCase() + s.slice(1);
+    if (lower === 'breathable tee + pack thermal base') {
+      return 'a breathable tee (pack a thermal base)';
+    }
+    lower = lower.replace(/\s*\+\s*/g, ' and ').replace(/\s*&\s*/g, ' and ');
+    if (/^(a |an |some )/i.test(lower)) return lower;
+    if (/^[aeiou]/i.test(lower)) return `an ${lower}`;
+    return `a ${lower}`;
+  }
+
+  function describeWetWindow(dayHours) {
+    const wetHours = (dayHours || []).filter(
+      (h) => (isNum(h.precipMm) && h.precipMm >= 0.2) || (isNum(h.precipProb) && h.precipProb >= 45)
+    );
+    if (!wetHours.length) return '';
+    const buckets = new Set();
+    for (const h of wetHours) {
+      const hr = Number(String(h.hourLabel || '').slice(0, 2));
+      if (!Number.isFinite(hr)) continue;
+      if (hr >= 6 && hr < 12) buckets.add('morning');
+      else if (hr >= 12 && hr < 18) buckets.add('afternoon');
+      else if (hr >= 18) buckets.add('evening');
+      else buckets.add('early morning');
+    }
+    if (buckets.size === 0 || buckets.size >= 3) return 'on and off through the day';
+    const order = ['early morning', 'morning', 'afternoon', 'evening'];
+    const ordered = order.filter((b) => buckets.has(b));
+    if (ordered.length === 1) {
+      return ordered[0] === 'early morning' ? 'early in the morning' : `in the ${ordered[0]}`;
+    }
+    return `in the ${ordered[0]} and ${ordered[1]}`;
+  }
+
+  function buildDayBriefing({ hero, consensus, station, minutely15, unit, todayDate }) {
+    if (!hero || !consensus) return null;
+
+    const u = unit === 'f' ? 'f' : 'c';
+    const day = hero.daySummary || null;
+    const cNow = consensus.now || {};
+    const hourly = Array.isArray(consensus.hourly) ? consensus.hourly : [];
+
+    let dayHours = [];
+    if (hero.isToday) {
+      const curTime = String(cNow.time || '');
+      const curFloor = curTime ? `${curTime.slice(0, 13)}:00` : '';
+      dayHours = hourly.filter((h) => h.date === hero.date && (!curFloor || h.time >= curFloor));
+      if (!dayHours.length) {
+        const start = Math.max(0, cNow.hourIndex || 0);
+        dayHours = hourly.slice(start, start + 18);
+      }
+    } else if (hero.date) {
+      dayHours = hourly.filter((h) => h.date === hero.date);
+    }
+
+    const advice = buildLayeringAdvice({ hero, consensus, station, unit: u });
+    const trail = getTrailViewRows(consensus, {
+      selectedDate: hero.date,
+      isToday: hero.isToday,
+      modelId: 'consensus',
+    });
+
+    const loC = isNum(hero.loTempC) ? hero.loTempC : null;
+    const hiC = isNum(hero.hiTempC) ? hero.hiTempC : null;
+    const swingC = isNum(hiC) && isNum(loC) ? Math.max(0, round1(hiC - loC)) : 0;
+
+    const feelsVals = [
+      hero.isToday ? hero.feelsLikeC : null,
+      ...dayHours.map((h) => h.feelsLikeC),
+    ].filter(isNum);
+    const minFeelsC = feelsVals.length ? Math.min(...feelsVals) : loC;
+    const maxFeelsC = feelsVals.length ? Math.max(...feelsVals) : hiC;
+    const effectiveColdC = [loC, minFeelsC].filter(isNum).length
+      ? Math.min(...[loC, minFeelsC].filter(isNum))
+      : 15;
+    const dewC = hero.isToday ? (station?.dewPointC ?? cNow.dewPointC ?? null) : null;
+
+    const probCandidates = [hero.precipProb, day?.precipProb, ...dayHours.map((h) => h.precipProb)].filter(isNum);
+    const precipProb = probCandidates.length ? Math.max(...probCandidates) : 0;
+    const precipMm = isNum(day?.precipMm) ? day.precipMm : isNum(hero.precipMm) ? hero.precipMm : 0;
+
+    const codes = [
+      day?.weatherCode,
+      hero.isToday ? cNow.weatherCode : null,
+      ...dayHours.map((h) => h.weatherCode),
+    ].filter(isNum);
+    const isSnow = codes.some((c) => SNOW_CODES.has(c)) || (precipProb >= 40 && isNum(loC) && loC <= 1);
+    const isStorm = codes.some((c) => c === 95 || c === 96 || c === 99);
+
+    const soonWet = hero.isToday && Array.isArray(minutely15)
+      ? minutely15.find((s) => isNum(s.precipMm) && s.precipMm >= 0.05)
+      : null;
+    const wetWindow = describeWetWindow(dayHours);
+
+    const windCandidates = [
+      day?.windMaxKmh,
+      hero.isToday ? station?.windKmh : null,
+      hero.isToday ? cNow.windKmh : null,
+      ...dayHours.map((h) => h.windKmh),
+    ].filter(isNum);
+    const peakWindKmh = windCandidates.length ? Math.max(...windCandidates) : 0;
+
+    const gustCandidates = [
+      day?.windGustsMaxKmh,
+      hero.isToday ? station?.windGustsKmh : null,
+      hero.isToday ? cNow.windGustsKmh : null,
+      ...dayHours.map((h) => h.windGustsKmh),
+    ].filter(isNum);
+    const peakGustKmh = gustCandidates.length ? Math.max(...gustCandidates) : 0;
+
+    let peakGustHour = '';
+    let bestHourGust = 0;
+    for (const h of dayHours) {
+      const g = isNum(h.windGustsKmh) ? h.windGustsKmh : isNum(h.windKmh) ? h.windKmh : 0;
+      if (g > bestHourGust) {
+        bestHourGust = g;
+        peakGustHour = h.hourLabel || '';
+      }
+    }
+
+    const windDirDeg =
+      day?.windDirectionDeg ??
+      (hero.isToday ? cNow.windDirectionDeg : null) ??
+      trail.summary?.dominantDirDeg ??
+      null;
+    const windDir = windCompassLabel(windDirDeg);
+    const dirPhrase = windDir ? ` from the ${windDir}` : '';
+    const peakTimePhrase = peakGustHour && bestHourGust >= 35 ? `, strongest around ${peakGustHour}` : '';
+
+    const uvMax = Math.max(hero.airQuality?.uvIndex || 0, day?.uvIndexMax || 0);
+    const elevM = isNum(consensus.elevationM) ? consensus.elevationM : null;
+    const fzMin = isNum(day?.freezingLevelMinM)
+      ? day.freezingLevelMinM
+      : isNum(trail.summary?.freezingMinM)
+        ? trail.summary.freezingMinM
+        : null;
+    const bestClear =
+      trail.summary?.bestClearSlot && trail.summary.bestClearSlot.date === hero.date
+        ? trail.summary.bestClearSlot
+        : null;
+    const wideGustSpread =
+      isNum(day?.windGustsPeakModelKmh) &&
+      isNum(day?.windGustsMinModelKmh) &&
+      day.windGustsPeakModelKmh - day.windGustsMinModelKmh >= 25;
+
+    // 1. Concise headline
+    const wet = precipProb >= 45 || precipMm >= 1.5;
+    const lightRain = !wet && (precipProb >= 25 || precipMm >= 0.4);
+    const gale = peakGustKmh >= 65 || peakWindKmh >= 45;
+    const gusty = !gale && (peakGustKmh >= 45 || peakWindKmh >= 32);
+    const breezy = !gale && !gusty && (peakGustKmh >= 28 || peakWindKmh >= 22);
+    const humid = isNum(dewC) && dewC >= 21 && isNum(hiC) && hiC >= 26;
+
+    let tempWord = 'Mild';
+    if (swingC >= 12 && isNum(loC) && loC <= 6 && isNum(hiC) && hiC >= 17) {
+      tempWord = 'Cold morning, mild afternoon';
+    } else if (isNum(hiC) && hiC <= 3) {
+      tempWord = 'Freezing';
+    } else if (isNum(hiC) && hiC <= 10) {
+      tempWord = 'Cold';
+    } else if (isNum(hiC) && hiC <= 16) {
+      tempWord = 'Cool';
+    } else if (isNum(hiC) && hiC <= 23) {
+      tempWord = 'Mild';
+    } else if (isNum(hiC) && hiC <= 29) {
+      tempWord = humid ? 'Warm and humid' : 'Warm';
+    } else if (isNum(hiC)) {
+      tempWord = humid ? 'Hot and humid' : 'Hot';
+    }
+
+    let skyWindSummary = '';
+    if (isStorm) {
+      skyWindSummary = gale ? 'with storms and gale gusts' : 'with thunderstorm risk';
+    } else if (isSnow) {
+      skyWindSummary = gale ? 'with snow and gale gusts' : gusty ? 'with snow and strong gusts' : 'with snow showers';
+    } else if (wet) {
+      const rainLabel = precipMm >= 5 ? 'steady rain' : 'showers';
+      if (gale) skyWindSummary = `with ${rainLabel} and gale gusts`;
+      else if (gusty) skyWindSummary = `with ${rainLabel} and strong gusts`;
+      else if (breezy) skyWindSummary = `with ${rainLabel} and breezy winds`;
+      else skyWindSummary = `with ${rainLabel} and light winds`;
+    } else if (lightRain) {
+      if (gale) skyWindSummary = 'with gale gusts and a shower risk';
+      else if (gusty) skyWindSummary = 'with strong gusts and passing showers';
+      else skyWindSummary = 'with a slight shower risk';
+    } else if (gale) {
+      skyWindSummary = 'and dry, with gale-force gusts';
+    } else if (gusty) {
+      skyWindSummary = 'and dry, with strong gusts';
+    } else if (breezy) {
+      skyWindSummary = 'and mostly dry, with a steady breeze';
+    } else {
+      skyWindSummary = 'and mostly dry with light winds';
+    }
+    const headline =
+      (tempWord.includes(',') || tempWord.includes(' and ')) && skyWindSummary.startsWith('and ')
+        ? `${tempWord}, ${skyWindSummary.slice(4)}`
+        : `${tempWord} ${skyWindSummary}`;
+
+    // 2. What to expect (Temperature + Rain + Wind + key trail cue)
+    const expectSentences = [];
+    const dayLead = hero.isToday ? 'Today' : formatDatePillLabel(hero.date, todayDate);
+
+    if (isNum(loC) && isNum(hiC)) {
+      let tempSentence = '';
+      if (swingC >= 12) {
+        const swingDisp = u === 'f' ? `${Math.round(swingC * 1.8)}°F` : `${Math.round(swingC)}°C`;
+        tempSentence = `${dayLead} brings a ${swingDisp} temperature swing from ${formatTemp(loC, u, 0)} early to ${formatTemp(hiC, u, 0)} by afternoon`;
+      } else {
+        tempSentence = `${dayLead} ranges from ${formatTemp(loC, u, 0)} to ${formatTemp(hiC, u, 0)}`;
+      }
+      if (isNum(minFeelsC) && minFeelsC <= loC - 3) {
+        tempSentence += `, feeling closer to ${formatTemp(minFeelsC, u, 0)} in the wind`;
+      } else if (humid && isNum(maxFeelsC) && maxFeelsC >= hiC + 2) {
+        tempSentence += `, feeling closer to ${formatTemp(maxFeelsC, u, 0)} in the humidity`;
+      }
+      if (isNum(fzMin) && fzMin <= 1500 && (!isNum(elevM) || fzMin <= elevM + 1000)) {
+        tempSentence += `, with the 0°C level dropping near ${Math.round(fzMin / 50) * 50}m`;
+      }
+      expectSentences.push(`${tempSentence}.`);
+    }
+
+    let rainClause = '';
+    if (isStorm) {
+      rainClause = `Thunderstorms are possible${wetWindow ? ` ${wetWindow}` : ''} (${precipProb}%${precipMm >= 0.5 ? `, around ${precipMm} mm` : ''})`;
+    } else if (isSnow) {
+      rainClause = `Snow or sleet is possible${wetWindow ? ` ${wetWindow}` : ''} (${precipProb}%${precipMm >= 0.5 ? `, around ${precipMm} mm` : ''})`;
+    } else if (soonWet) {
+      rainClause = `Rain looks set to start around ${soonWet.label} (${precipProb}% chance, ~${precipMm} mm today)`;
+    } else if (wet) {
+      const typeWord = precipMm >= 5 ? 'Steady rain is likely' : 'Showers are likely';
+      const mmPart = precipMm >= 0.3 ? `, around ${precipMm} mm` : '';
+      rainClause = `${typeWord}${wetWindow ? ` ${wetWindow}` : ' on and off'} (${precipProb}%${mmPart})`;
+    } else if (lightRain) {
+      const mmPart = precipMm >= 0.3 ? `, around ${precipMm} mm` : '';
+      rainClause = `Mostly dry with a chance of light showers${wetWindow ? ` ${wetWindow}` : ''} (${precipProb}%${mmPart})`;
+    } else {
+      rainClause = 'Expect mostly dry conditions';
+    }
+
+    let windClause = '';
+    if (peakGustKmh >= 70) {
+      windClause = `, with gale-force gusts up to ${formatWind(peakGustKmh, u)}${dirPhrase}${peakTimePhrase} that can make exposed trails tough`;
+    } else if (peakGustKmh >= 50) {
+      windClause = `, with strong gusts up to ${formatWind(peakGustKmh, u)}${dirPhrase}${peakTimePhrase}`;
+    } else if (peakGustKmh >= 30 || peakWindKmh >= 24) {
+      const spd = Math.max(peakGustKmh, peakWindKmh);
+      windClause = `, with breezy gusts up to ${formatWind(spd, u)}${dirPhrase}${peakTimePhrase}`;
+    } else if (peakGustKmh > 0) {
+      windClause = `, while winds stay light (gusts up to ${formatWind(peakGustKmh, u)}${dirPhrase})`;
+    } else {
+      windClause = ', with light winds';
+    }
+    expectSentences.push(`${rainClause}${windClause}.`);
+
+    if (wideGustSpread) {
+      expectSentences.push(
+        `Models disagree on peak wind strength (some show up to ${formatWind(day.windGustsPeakModelKmh, u)}), so leave a margin on exposed ridges.`
+      );
+    } else if (hero.confidence === 'low') {
+      expectSentences.push('Weather models are split on the timing and temperatures, so recheck before heading out.');
+    } else if (bestClear && (wet || lightRain || (cNow.cloudCoverPct ?? 0) >= 60)) {
+      expectSentences.push(`Low clouds look clearest around ${bestClear.hourLabel} (${bestClear.cloudPct}% low cloud).`);
+    }
+
+    // 3. How to prepare (Layers + practical gear in natural English)
+    const prepareSentences = [];
+    const baseLayer = advice.layers.find((l) => l.slot === 'Base');
+    const midLayer = advice.layers.find((l) => l.slot === 'Mid');
+    const shellLayer = advice.layers.find((l) => l.slot === 'Shell');
+
+    if (baseLayer && midLayer && shellLayer) {
+      prepareSentences.push(
+        `Wear ${withArticle(baseLayer.item)}, layer ${withArticle(midLayer.item)}, and keep ${withArticle(shellLayer.item)} ready.`
+      );
+    } else if (baseLayer && midLayer) {
+      prepareSentences.push(
+        `Go with ${withArticle(baseLayer.item)} and ${withArticle(midLayer.item)}.`
+      );
+    } else if (baseLayer && shellLayer) {
+      prepareSentences.push(
+        `Go with ${withArticle(baseLayer.item)} and pack ${withArticle(shellLayer.item)}.`
+      );
+    } else if (baseLayer) {
+      prepareSentences.push(`Keep it comfortable in ${withArticle(baseLayer.item)}.`);
+    }
+
+    const extras = [];
+    if (effectiveColdC <= 0) {
+      extras.push('a beanie', 'warm gloves', 'thermal socks');
+    } else if (effectiveColdC <= 5) {
+      extras.push('a beanie', 'light gloves');
+    }
+    if (wet && precipMm >= 5) extras.push('waterproof footwear');
+    const uvRounded = Math.round(uvMax);
+    if (uvRounded >= 8) extras.push(`SPF 50 with sunglasses (UV ${uvRounded})`);
+    else if (uvRounded >= 6) extras.push(`sunglasses with sunscreen (UV ${uvRounded})`);
+    if (humid) extras.push('quick-dry fabrics');
+    if (isNum(elevM) && elevM >= 2500) extras.push(`extra water for ${elevM}m altitude`);
+
+    if (extras.length) {
+      prepareSentences.push(`Bring ${joinNaturalList(extras)}.`);
+    }
+
+    return {
+      dayLabel: hero.isToday ? 'Today' : formatDatePillLabel(hero.date, todayDate),
+      badge: advice.badge || 'Daily summary',
+      headline,
+      expectText: expectSentences.join(' '),
+      prepareText: prepareSentences.join(' '),
+      tone: gale ? 'gale' : wet || isSnow || isStorm ? 'wet' : gusty ? 'wind' : 'calm',
     };
   }
 
@@ -2127,6 +2452,7 @@
     parseNwsAlerts,
     buildHeroView,
     buildLayeringAdvice,
+    buildDayBriefing,
     findWindguruSpotsForCity,
     buildWindyEmbedUrl,
     buildMeteoblueCoordSlug,
