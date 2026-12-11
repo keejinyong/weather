@@ -31,6 +31,7 @@
     gpsError: '',
     shareScope: 'city', // city | all
     trailModel: 'consensus', // consensus | gfs_seamless | ecmwf_ifs | icon_seamless
+    hourlyFocusTime: null,
     providerTab: 'windy', // windy | meteoblue | windguru
     windyOverlay: 'gust', // gust | wind | rain | clouds | temp
     windyProduct: 'ecmwf', // ecmwf | gfs | icon
@@ -75,118 +76,104 @@
     return node;
   }
 
+  // Ink line-art icons. Strokes follow currentColor; the sun, bolt, rain and
+  // cloud fill come from CSS variables (--icon-sun, --icon-rain, --icon-bg) so
+  // one icon reads correctly on paper, on the pine hero and in dark mode.
   function renderWeatherIconSvg(iconKey, size) {
     const px = size || 32;
     const svg = svgEl('svg', {
+      class: `wx-icon wx-k-${iconKey || 'unknown'}`,
       width: px,
       height: px,
       viewBox: '0 0 64 64',
       fill: 'none',
+      stroke: 'currentColor',
+      'stroke-width': 3.6,
+      'stroke-linecap': 'round',
+      'stroke-linejoin': 'round',
       'aria-hidden': 'true',
     });
 
-    const addCloud = (yShift, fill) => {
+    const addCloud = (yShift) => {
       const y = yShift || 0;
       svg.appendChild(
         svgEl('path', {
-          d: `M18 ${44 + y} H46 C51.5 ${44 + y} 56 ${39.8 + y} 56 ${34.5 + y} C56 ${29.6 + y} 52.3 ${25.6 + y} 47.5 ${25 + y} C45.8 ${18.3 + y} 39.8 ${13.5 + y} 32.6 ${13.5 + y} C24.6 ${13.5 + y} 18 ${19.6 + y} 17.2 ${27.4 + y} C12.4 ${28.1 + y} 8.8 ${32.2 + y} 8.8 ${37.2 + y} C8.8 ${41.1 + y} 12 ${44 + y} 18 ${44 + y} Z`,
-          fill: fill || '#F8FAFC',
+          class: 'wx-cloud',
+          d: `M19 ${44 + y} H45 C50.5 ${44 + y} 55 ${39.8 + y} 55 ${34.5 + y} C55 ${29.6 + y} 51.3 ${25.6 + y} 46.5 ${25 + y} C44.8 ${18.3 + y} 38.8 ${13.5 + y} 31.6 ${13.5 + y} C23.6 ${13.5 + y} 17.5 ${19.6 + y} 16.7 ${27.4 + y} C12.4 ${28.1 + y} 9 ${32.2 + y} 9 ${37 + y} C9 ${41 + y} 13 ${44 + y} 19 ${44 + y} Z`,
         })
       );
     };
 
-    const addSun = (cx, cy, r) => {
-      svg.appendChild(svgEl('circle', { cx, cy, r, fill: '#FBBF24' }));
-      for (let i = 0; i < 8; i++) {
-        const ang = (i * Math.PI) / 4;
-        const x1 = cx + Math.cos(ang) * (r + 3.5);
-        const y1 = cy + Math.sin(ang) * (r + 3.5);
-        const x2 = cx + Math.cos(ang) * (r + 7.5);
-        const y2 = cy + Math.sin(ang) * (r + 7.5);
+    const addSun = (cx, cy, r, rays) => {
+      svg.appendChild(svgEl('circle', { class: 'wx-sun', cx, cy, r }));
+      const n = rays || 8;
+      for (let i = 0; i < n; i++) {
+        const ang = (i * 2 * Math.PI) / n - Math.PI / 2;
         svg.appendChild(
           svgEl('line', {
-            x1: x1.toFixed(1),
-            y1: y1.toFixed(1),
-            x2: x2.toFixed(1),
-            y2: y2.toFixed(1),
-            stroke: '#FDE047',
-            'stroke-width': 2.6,
-            'stroke-linecap': 'round',
+            x1: (cx + Math.cos(ang) * (r + 5)).toFixed(1),
+            y1: (cy + Math.sin(ang) * (r + 5)).toFixed(1),
+            x2: (cx + Math.cos(ang) * (r + 9.5)).toFixed(1),
+            y2: (cy + Math.sin(ang) * (r + 9.5)).toFixed(1),
           })
         );
       }
     };
 
-    const addMoon = (cx, cy) => {
+    const addMoon = (cx, cy, r) => {
+      const rr = r || 14;
       svg.appendChild(
         svgEl('path', {
-          d: `M${cx + 8} ${cy - 10} A13 13 0 1 0 ${cx + 12} ${cy + 10} A10 10 0 1 1 ${cx + 8} ${cy - 10} Z`,
-          fill: '#FDE68A',
+          d: `M${cx + rr * 0.55} ${cy - rr * 0.95} A${rr} ${rr} 0 1 0 ${cx + rr} ${cy + rr * 0.45} A${rr * 0.78} ${rr * 0.78} 0 0 1 ${cx + rr * 0.55} ${cy - rr * 0.95} Z`,
         })
       );
+    };
+
+    const addDrops = (count, long) => {
+      const startX = count === 4 ? 20 : count === 3 ? 23 : 27;
+      for (let i = 0; i < count; i++) {
+        const x = startX + i * 9;
+        svg.appendChild(svgEl('line', { class: 'wx-rain', x1: x, y1: 48, x2: x - 3, y2: long ? 57 : 53 }));
+      }
     };
 
     if (iconKey === 'sun') {
-      addSun(32, 32, 13);
+      addSun(32, 32, 11);
     } else if (iconKey === 'moon') {
-      addMoon(28, 32);
+      addMoon(30, 32, 16);
     } else if (iconKey === 'partly-cloudy-day') {
-      addSun(41, 21, 9);
-      addCloud(4, '#F8FAFC');
+      addSun(42, 22, 8, 7);
+      addCloud(6);
     } else if (iconKey === 'partly-cloudy-night') {
-      addMoon(40, 22);
-      addCloud(4, '#E2E8F0');
+      addMoon(40, 21, 10);
+      addCloud(6);
     } else if (iconKey === 'cloud') {
-      addCloud(2, '#E2E8F0');
+      addCloud(3);
     } else if (iconKey === 'fog') {
-      addCloud(-4, '#CBD5E1');
-      for (const y of [45, 51, 57]) {
-        svg.appendChild(
-          svgEl('line', {
-            x1: 14,
-            y1: y,
-            x2: 50,
-            y2: y,
-            stroke: '#CBD5E1',
-            'stroke-width': 3,
-            'stroke-linecap': 'round',
-          })
-        );
+      addCloud(-5);
+      for (const [y, x1, x2] of [[47, 14, 50], [54, 20, 54], [61, 12, 40]]) {
+        svg.appendChild(svgEl('line', { x1, y1: y, x2, y2: y }));
       }
     } else if (iconKey === 'drizzle' || iconKey === 'rain' || iconKey === 'heavy-rain') {
-      addCloud(-4, '#E2E8F0');
-      const count = iconKey === 'heavy-rain' ? 4 : iconKey === 'rain' ? 3 : 2;
-      const startX = count === 4 ? 19 : count === 3 ? 22 : 26;
-      for (let i = 0; i < count; i++) {
-        const x = startX + i * 9;
-        svg.appendChild(
-          svgEl('line', {
-            x1: x,
-            y1: 45,
-            x2: x - 3,
-            y2: iconKey === 'drizzle' ? 52 : 55,
-            stroke: '#38BDF8',
-            'stroke-width': 3.2,
-            'stroke-linecap': 'round',
-          })
-        );
-      }
+      addCloud(-4);
+      addDrops(iconKey === 'heavy-rain' ? 4 : iconKey === 'rain' ? 3 : 2, iconKey !== 'drizzle');
     } else if (iconKey === 'snow') {
-      addCloud(-4, '#F1F5F9');
-      for (const x of [21, 32, 43]) {
-        svg.appendChild(svgEl('circle', { cx: x, cy: 50, r: 2.8, fill: '#BAE6FD' }));
+      addCloud(-4);
+      for (const [x, y] of [[22, 51], [32, 56], [42, 51], [27, 60], [37, 61]]) {
+        svg.appendChild(svgEl('circle', { class: 'wx-snow', cx: x, cy: y, r: 2.4 }));
       }
     } else if (iconKey === 'thunder') {
-      addCloud(-4, '#CBD5E1');
+      addCloud(-4);
       svg.appendChild(
         svgEl('polygon', {
+          class: 'wx-bolt',
           points: '34,40 25,52 32,52 28,61 41,47 34,47',
-          fill: '#FBBF24',
+          'stroke-width': 2.4,
         })
       );
     } else {
-      addSun(41, 21, 9);
-      addCloud(4, '#F8FAFC');
+      addSun(42, 22, 8, 7);
+      addCloud(6);
     }
 
     return svg;
@@ -1007,6 +994,15 @@
     addPill.type = 'button';
     addPill.addEventListener('click', openCitiesModal);
     bar.appendChild(addPill);
+
+    // Keep the active city tab in view without moving the page vertically
+    const activePill = bar.querySelector('.city-pill.active');
+    if (activePill) {
+      const barRect = bar.getBoundingClientRect();
+      const pillRect = activePill.getBoundingClientRect();
+      if (pillRect.right > barRect.right - 12) bar.scrollLeft += pillRect.right - barRect.right + 16;
+      else if (pillRect.left < barRect.left + 12) bar.scrollLeft -= barRect.left - pillRect.left + 16;
+    }
   }
 
   function renderBanners(entry) {
@@ -1119,7 +1115,7 @@
     document.body.setAttribute('data-theme', hero.condition.theme || 'clear-day');
 
     clearNode(iconEl);
-    iconEl.appendChild(renderWeatherIconSvg(hero.condition.iconKey, 30));
+    iconEl.appendChild(renderWeatherIconSvg(hero.condition.iconKey, 84));
 
     if (hero.sourceMode === 'station') {
       sourcePill.textContent = 'Live Sensor';
@@ -1167,16 +1163,17 @@
     return { hero, todayDate, selectedDate, tz };
   }
 
-  // Temperature to colour stop (cold blue -> mild green -> warm amber -> hot red), Celsius input
+  // Temperature to colour stop, Celsius input
   function tempColor(c) {
+    // Print-like ramp that sits on paper: slate, lake blue, lichen, ochre, trail orange, brick
     const stops = [
-      [-10, [129, 140, 248]],
-      [0, [96, 165, 250]],
-      [10, [45, 212, 191]],
-      [18, [163, 230, 53]],
-      [24, [250, 204, 21]],
-      [30, [251, 146, 60]],
-      [36, [239, 68, 68]],
+      [-10, [110, 106, 179]],
+      [0, [76, 134, 196]],
+      [8, [62, 154, 138]],
+      [16, [140, 170, 70]],
+      [22, [214, 158, 18]],
+      [28, [228, 87, 46]],
+      [35, [194, 54, 43]],
     ];
     if (!isNum(c)) return 'rgb(148,163,184)';
     if (c <= stops[0][0]) return `rgb(${stops[0][1].join(',')})`;
@@ -1221,37 +1218,44 @@
 
       const lbl = E.formatDatePillLabel(day.date, ctx.todayDate);
       const shortDay = isToday ? 'Today' : lbl.includes(',') ? lbl.split(',')[0] : lbl;
+      const cond = E.describeWmoCode(day.weatherCode, true);
+      row.setAttribute(
+        'aria-label',
+        `${lbl}: ${cond.label}, ${E.formatTemp(day.minTempC, state.unit, 0)} to ${E.formatTemp(day.maxTempC, state.unit, 0)}, rain ${day.precipProb}%`
+      );
+
+      // A vertical ladder: every column shares one temperature scale, so warm
+      // and cold days are visible at a glance without reading numbers.
       const dayCol = el('span', 'day-name');
-      dayCol.appendChild(el('span', 'day-name-main', shortDay.slice(0, 3) === 'Tom' ? 'Tmrw' : shortDay));
-      dayCol.appendChild(el('span', 'day-name-sub', `${Number(day.date.slice(8, 10))}/${Number(day.date.slice(5, 7))}`));
+      dayCol.appendChild(el('span', 'day-name-main', isToday ? 'Today' : shortDay.slice(0, 3) === 'Tom' ? 'Tmrw' : shortDay.slice(0, 3)));
+      dayCol.appendChild(el('span', 'day-name-sub', String(Number(day.date.slice(8, 10)))));
       row.appendChild(dayCol);
 
       const iconCol = el('span', 'day-icon');
-      const cond = E.describeWmoCode(day.weatherCode, true);
       iconCol.appendChild(renderWeatherIconSvg(cond.iconKey, 26));
-      iconCol.appendChild(el('span', 'day-rain' + (day.precipProb >= 20 ? '' : ' faint'), `${day.precipProb}%`));
       row.appendChild(iconCol);
 
-      row.appendChild(el('span', 'day-lo', E.formatTemp(day.minTempC, state.unit, 0)));
+      row.appendChild(el('span', 'day-hi', E.formatTemp(day.maxTempC, state.unit, 0)));
 
       const track = el('span', 'day-bar');
       if (isNum(day.minTempC) && isNum(day.maxTempC)) {
-        const left = ((day.minTempC - lo) / span) * 100;
-        const width = Math.max(6, ((day.maxTempC - day.minTempC) / span) * 100);
+        const top = ((hi - day.maxTempC) / span) * 100;
+        const height = Math.max(8, ((day.maxTempC - day.minTempC) / span) * 100);
         const fill = el('span', 'day-bar-fill');
-        fill.style.left = `${left}%`;
-        fill.style.width = `${Math.min(100 - left, width)}%`;
-        fill.style.background = `linear-gradient(90deg, ${tempColor(day.minTempC)}, ${tempColor(day.maxTempC)})`;
+        fill.style.top = `${Math.max(0, Math.min(100 - height, top))}%`;
+        fill.style.height = `${Math.min(100, height)}%`;
+        fill.style.background = `linear-gradient(180deg, ${tempColor(day.maxTempC)}, ${tempColor(day.minTempC)})`;
         track.appendChild(fill);
         if (isToday && isNum(nowC)) {
           const dot = el('span', 'day-bar-now');
-          dot.style.left = `${Math.max(0, Math.min(100, ((nowC - lo) / span) * 100))}%`;
+          dot.style.bottom = `${Math.max(0, Math.min(100, ((nowC - lo) / span) * 100))}%`;
           track.appendChild(dot);
         }
       }
       row.appendChild(track);
 
-      row.appendChild(el('span', 'day-hi', E.formatTemp(day.maxTempC, state.unit, 0)));
+      row.appendChild(el('span', 'day-lo', E.formatTemp(day.minTempC, state.unit, 0)));
+      row.appendChild(el('span', 'day-rain' + (day.precipProb >= 20 ? '' : ' faint'), `${day.precipProb}%`));
 
       row.addEventListener('click', () => {
         state.selectedDate = day.date;
@@ -1390,14 +1394,70 @@
     }
   }
 
+  // Smooth Catmull-Rom style path through points
+  function smoothPathD(pts) {
+    if (!pts.length) return '';
+    let d = `M${pts[0].x.toFixed(1)},${pts[0].y.toFixed(1)}`;
+    for (let i = 0; i < pts.length - 1; i++) {
+      const p0 = pts[i - 1] || pts[i];
+      const p1 = pts[i];
+      const p2 = pts[i + 1];
+      const p3 = pts[i + 2] || p2;
+      const c1x = p1.x + (p2.x - p0.x) / 6;
+      const c1y = p1.y + (p2.y - p0.y) / 6;
+      const c2x = p2.x - (p3.x - p1.x) / 6;
+      const c2y = p2.y - (p3.y - p1.y) / 6;
+      d += ` C${c1x.toFixed(1)},${c1y.toFixed(1)} ${c2x.toFixed(1)},${c2y.toFixed(1)} ${p2.x.toFixed(1)},${p2.y.toFixed(1)}`;
+    }
+    return d;
+  }
+
+  const HOUR_COL = 52;
+
+  function renderHourlyReadout(item, isNow) {
+    const out = document.getElementById('hourly-readout');
+    if (!out) return;
+    clearNode(out);
+    if (!item) return;
+    out.appendChild(el('span', 'ro-time', isNow ? 'NOW' : item.hourLabel));
+    const temp = el('span');
+    temp.appendChild(el('strong', '', E.formatTemp(item.tempC, state.unit, 0)));
+    const lo = E.formatTemp(item.minTempC, state.unit, 0);
+    const hi = E.formatTemp(item.maxTempC, state.unit, 0);
+    if (isNum(item.minTempC) && isNum(item.maxTempC) && lo !== hi) {
+      temp.appendChild(document.createTextNode(` range ${lo.replace('°', '')} to ${hi}`));
+    }
+    out.appendChild(temp);
+    const gust = item.windGustsKmh;
+    if (isNum(gust)) {
+      const tone = E.gustSeverityTone(gust);
+      const dir = E.windCompassLabel(item.windDirectionDeg);
+      out.appendChild(
+        el(
+          'span',
+          tone === 'gale' ? 'ro-gale' : tone === 'strong' ? 'ro-strong' : '',
+          `gusts ${E.formatWind(gust, state.unit)}${dir ? ` ${dir}` : ''}`
+        )
+      );
+    }
+    if ((item.precipProb || 0) >= 10) out.appendChild(el('span', '', `rain ${item.precipProb}%`));
+  }
+
+  // The confidence ribbon: temperature line with the spread between models
+  // shaded behind it, rain chance bars, and gust arrows, one column per hour.
+  // Tap any hour to read it out.
   function renderHourlyPrecision(entry, ctx) {
     const labelEl = document.getElementById('hourly-date-label');
     const svgWrap = document.getElementById('hourly-svg-wrap');
     const strip = document.getElementById('hourly-strip');
+    const scroller = document.getElementById('hourly-scroll');
     clearNode(svgWrap);
     clearNode(strip);
 
-    if (!entry?.consensus?.hourly?.length || !ctx) return;
+    if (!entry?.consensus?.hourly?.length || !ctx) {
+      renderHourlyReadout(null);
+      return;
+    }
 
     labelEl.textContent = E.formatDatePillLabel(ctx.selectedDate, ctx.todayDate);
 
@@ -1409,79 +1469,109 @@
       slice = entry.consensus.hourly.filter((h) => h.date === ctx.selectedDate);
     }
 
-    if (!slice.length) return;
-
-    // Inline SVG temperature curve, one column per hour so points sit under each hour
-    const COL = 58;
-    const vals = slice.map((h) => E.convertTemp(h.tempC, state.unit));
-    const numeric = vals.filter((v) => isNum(v));
-    if (numeric.length >= 2) {
-      const minV = Math.min(...numeric);
-      const maxV = Math.max(...numeric);
-      const span = Math.max(2, maxV - minV);
-      const w = slice.length * COL;
-      const h = 56;
-      const padY = 10;
-
-      const svg = svgEl('svg', {
-        class: 'hourly-svg',
-        width: w,
-        height: h,
-        viewBox: `0 0 ${w} ${h}`,
-      });
-
-      const pts = vals.map((val, idx) => {
-        const x = COL / 2 + idx * COL;
-        const y = h - padY - (((isNum(val) ? val : minV) - minV) / span) * (h - padY * 2);
-        return { x, y, val, c: slice[idx].tempC };
-      });
-
-      // Smooth Catmull-Rom style curve
-      let lineD = `M${pts[0].x.toFixed(1)},${pts[0].y.toFixed(1)}`;
-      for (let i = 0; i < pts.length - 1; i++) {
-        const p0 = pts[i - 1] || pts[i];
-        const p1 = pts[i];
-        const p2 = pts[i + 1];
-        const p3 = pts[i + 2] || p2;
-        const c1x = p1.x + (p2.x - p0.x) / 6;
-        const c1y = p1.y + (p2.y - p0.y) / 6;
-        const c2x = p2.x - (p3.x - p1.x) / 6;
-        const c2y = p2.y - (p3.y - p1.y) / 6;
-        lineD += ` C${c1x.toFixed(1)},${c1y.toFixed(1)} ${c2x.toFixed(1)},${c2y.toFixed(1)} ${p2.x.toFixed(1)},${p2.y.toFixed(1)}`;
-      }
-      const last = pts[pts.length - 1];
-      const areaD = `${lineD} L${last.x.toFixed(1)},${h} L${pts[0].x.toFixed(1)},${h} Z`;
-
-      const defs = svgEl('defs');
-      const stroke = svgEl('linearGradient', { id: 'tempStrokeGrad', x1: '0', y1: '0', x2: '1', y2: '0' });
-      pts.forEach((p, i) => {
-        stroke.appendChild(
-          svgEl('stop', { offset: `${((i / Math.max(1, pts.length - 1)) * 100).toFixed(1)}%`, 'stop-color': tempColor(p.c) })
-        );
-      });
-      const area = svgEl('linearGradient', { id: 'tempAreaGrad', x1: '0', y1: '0', x2: '0', y2: '1' });
-      area.appendChild(svgEl('stop', { offset: '0%', 'stop-color': '#FFFFFF', 'stop-opacity': '0.16' }));
-      area.appendChild(svgEl('stop', { offset: '100%', 'stop-color': '#FFFFFF', 'stop-opacity': '0' }));
-      defs.appendChild(stroke);
-      defs.appendChild(area);
-      svg.appendChild(defs);
-
-      svg.appendChild(svgEl('path', { d: areaD, fill: 'url(#tempAreaGrad)' }));
-      svg.appendChild(
-        svgEl('path', {
-          d: lineD,
-          fill: 'none',
-          stroke: 'url(#tempStrokeGrad)',
-          'stroke-width': 3,
-          'stroke-linecap': 'round',
-        })
-      );
-      if (ctx.hero.isToday) {
-        svg.appendChild(svgEl('circle', { cx: pts[0].x, cy: pts[0].y.toFixed(1), r: 5, fill: '#FFFFFF' }));
-        svg.appendChild(svgEl('circle', { cx: pts[0].x, cy: pts[0].y.toFixed(1), r: 2.5, fill: tempColor(pts[0].c) }));
-      }
-      svgWrap.appendChild(svg);
+    if (!slice.length) {
+      renderHourlyReadout(null);
+      return;
     }
+
+    const COL = HOUR_COL;
+    const w = slice.length * COL;
+    // Rain rows only take space when some hour has a real chance of rain
+    const hasRain = slice.some((h) => (h.precipProb || 0) >= 15 || (h.precipMm || 0) >= 0.1);
+    const T_TOP = 8;
+    const T_BOT = 56;
+    const R_BASE = hasRain ? 96 : T_BOT;
+    const R_MAX = 26;
+    const W_ARROW = R_BASE + 20;
+    const W_TEXT = R_BASE + 42;
+    const H = W_TEXT + 4;
+
+    const conv = (c) => (isNum(c) ? E.convertTemp(c, state.unit) : null);
+    const lows = slice.map((h) => conv(isNum(h.minTempC) ? h.minTempC : h.tempC));
+    const highs = slice.map((h) => conv(isNum(h.maxTempC) ? h.maxTempC : h.tempC));
+    const mids = slice.map((h) => conv(h.tempC));
+    const allVals = [...lows, ...highs, ...mids].filter(isNum);
+
+    const svg = svgEl('svg', {
+      class: 'hourly-svg',
+      width: w,
+      height: H,
+      viewBox: `0 0 ${w} ${H}`,
+      role: 'img',
+      'aria-label': 'Hourly temperature with model spread, rain chance and wind gusts',
+    });
+
+    if (allVals.length >= 2) {
+      const minV = Math.min(...allVals);
+      const maxV = Math.max(...allVals);
+      const span = Math.max(3, maxV - minV);
+      const yFor = (v) => T_BOT - ((v - minV) / span) * (T_BOT - T_TOP);
+      const xFor = (i) => COL / 2 + i * COL;
+      const fallback = (arr, i) => (isNum(arr[i]) ? arr[i] : isNum(mids[i]) ? mids[i] : minV);
+
+      const hiPts = slice.map((_, i) => ({ x: xFor(i), y: yFor(fallback(highs, i)) }));
+      const loPts = slice.map((_, i) => ({ x: xFor(i), y: yFor(fallback(lows, i)) }));
+      const midPts = slice.map((_, i) => ({ x: xFor(i), y: yFor(fallback(mids, i)) }));
+
+      const lowBack = smoothPathD(loPts.slice().reverse()).replace(/^M/, 'L');
+      svg.appendChild(svgEl('path', { class: 'hs-band', d: `${smoothPathD(hiPts)} ${lowBack} Z` }));
+      svg.appendChild(svgEl('path', { class: 'hs-line', d: smoothPathD(midPts) }));
+
+      if (ctx.hero.isToday) {
+        svg.appendChild(svgEl('circle', { class: 'hs-now-ring', cx: midPts[0].x, cy: midPts[0].y.toFixed(1), r: 9 }));
+        svg.appendChild(svgEl('circle', { class: 'hs-now', cx: midPts[0].x, cy: midPts[0].y.toFixed(1), r: 4.5 }));
+      }
+    }
+
+    if (hasRain) {
+      svg.appendChild(svgEl('line', { class: 'hs-grid', x1: 0, y1: R_BASE + 0.5, x2: w, y2: R_BASE + 0.5 }));
+    }
+
+    slice.forEach((item, i) => {
+      const x = COL / 2 + i * COL;
+      const prob = isNum(item.precipProb) ? item.precipProb : 0;
+      if (hasRain && prob > 0) {
+        const bh = Math.max(2, (prob / 100) * R_MAX);
+        svg.appendChild(
+          svgEl('rect', {
+            class: 'hs-rain',
+            x: x - 7,
+            y: (R_BASE - bh).toFixed(1),
+            width: 14,
+            height: bh.toFixed(1),
+            rx: 2,
+            opacity: (item.precipMm || 0) >= 0.1 ? 0.9 : 0.35,
+          })
+        );
+        if (prob >= 20) {
+          svg.appendChild(svgEl('text', { class: 'hs-rain-pct', x, y: (R_BASE - bh - 4).toFixed(1) })).textContent = `${prob}%`;
+        }
+      }
+
+      const gust = item.windGustsKmh;
+      if (isNum(gust)) {
+        const tone = E.gustSeverityTone(gust);
+        if (isNum(item.windDirectionDeg)) {
+          svg.appendChild(
+            svgEl('path', {
+              class: `hs-arrow tone-${tone}`,
+              d: 'M0,-7 L0,7 M-4,-2.5 L0,-7 L4,-2.5',
+              transform: `translate(${x} ${W_ARROW}) rotate(${(item.windDirectionDeg + 180) % 360})`,
+            })
+          );
+        }
+        svg.appendChild(svgEl('text', { class: `hs-gust tone-${tone}`, x, y: W_TEXT })).textContent =
+          E.formatWindSpeedNum(gust, state.unit);
+      }
+    });
+
+    // Column highlight for the tapped hour; drawn first so it sits behind the marks
+    // Square top so it joins the highlighted hour label above, rounded bottom
+    const focusD = (x0) =>
+      `M${x0},-2 h${COL - 4} v${H - 10} a12,12 0 0 1 -12,12 h${-(COL - 28)} a12,12 0 0 1 -12,-12 Z`;
+    const cursor = svgEl('path', { class: 'hs-focus', d: focusD(2), visibility: 'hidden' });
+    svg.insertBefore(cursor, svg.firstChild);
+    svgWrap.appendChild(svg);
 
     slice.forEach((item, idx) => {
       const isNow = ctx.hero.isToday && idx === 0;
@@ -1490,9 +1580,27 @@
       const cond = E.describeWmoCode(item.weatherCode, item.isDay);
       box.appendChild(renderWeatherIconSvg(cond.iconKey, 24));
       box.appendChild(el('span', 'hour-temp', E.formatTemp(item.tempC, state.unit, 0)));
-      box.appendChild(el('span', 'hour-rain' + (item.precipProb >= 20 ? '' : ' faint'), `${item.precipProb}%`));
       strip.appendChild(box);
     });
+
+    const focusIdx = Math.max(0, slice.findIndex((h) => h.time === state.hourlyFocusTime));
+    const selectHour = (idx) => {
+      const i = Math.max(0, Math.min(slice.length - 1, idx));
+      state.hourlyFocusTime = slice[i].time;
+      const showFocus = !(i === 0 && ctx.hero.isToday);
+      cursor.setAttribute('d', focusD(i * COL + 2));
+      cursor.setAttribute('visibility', showFocus ? 'visible' : 'hidden');
+      Array.from(strip.children).forEach((node, k) => node.classList.toggle('is-focus', showFocus && k === i));
+      renderHourlyReadout(slice[i], ctx.hero.isToday && i === 0);
+    };
+    selectHour(focusIdx);
+
+    if (scroller) {
+      scroller.onclick = (ev) => {
+        const rect = svgWrap.getBoundingClientRect();
+        selectHour(Math.floor((ev.clientX - rect.left) / COL));
+      };
+    }
   }
 
   const TRAIL_TAB_LABELS = {

@@ -7,13 +7,15 @@
   <meta name="description" content="Live multi-model consensus and ground-station weather for iOS, shareable city by city.">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="Live Weather">
-  <meta name="theme-color" content="#0B132B">
+  <meta name="theme-color" content="#F1EEE6" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0B1411" media="(prefers-color-scheme: dark)">
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="apple-touch-icon" href="./icon-192.png">
   <link rel="icon" type="image/svg+xml" href="./icon.svg">
   <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png">
+  <link rel="preload" href="./vendor/fonts/bricolage-grotesque.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="./styles.css">
 </head>
 <body data-theme="clear-day">
@@ -118,7 +120,7 @@
 
         <section class="card nowcast-card is-dry" id="nowcast-card" aria-label="Next 2 hours precipitation nowcast">
           <div class="card-head">
-            <h3 class="card-title">Next 2-Hour Rain</h3>
+            <h3 class="card-title">Rain, next 2 hours</h3>
             <span class="card-badge" id="nowcast-badge">15-min</span>
           </div>
           <p class="nowcast-summary" id="nowcast-summary">Checking next 2 hours...</p>
@@ -128,13 +130,15 @@
 
         <section class="card hourly-card" aria-label="Hourly forecast">
           <div class="card-head">
-            <h3 class="card-title">Hourly</h3>
+            <h3 class="card-title">Hour by hour</h3>
             <span class="card-meta" id="hourly-date-label">Today</span>
           </div>
+          <p class="hourly-readout" id="hourly-readout" aria-live="polite"></p>
           <div class="hourly-scroll" id="hourly-scroll">
             <div class="hourly-strip" id="hourly-strip"></div>
             <div class="hourly-svg-wrap" id="hourly-svg-wrap"></div>
           </div>
+          <p class="hourly-caption">Band shows model disagreement. Tap an hour.</p>
         </section>
 
         <section class="card trail-card hidden" id="trail-card" aria-label="Wind and mountain 3-hour forecast">
@@ -156,7 +160,7 @@
       <div class="col-secondary">
         <section class="card date-strip-card" aria-label="Forecast date selector">
           <div class="date-strip-bar">
-            <span class="card-title">10-Day Forecast</span>
+            <span class="card-title">Next 10 days</span>
             <button type="button" class="glass-btn small-btn hidden" id="back-today-btn">Back to Today</button>
           </div>
           <div class="day-list" id="date-pills" role="tablist" aria-label="Dates"></div>
@@ -164,7 +168,7 @@
 
         <section class="card layers-card hidden" id="layers-card" aria-label="Layers to wear">
           <div class="card-head">
-            <h3 class="card-title">Layers to Wear</h3>
+            <h3 class="card-title">What to wear</h3>
             <span class="layers-badge" id="layers-badge"></span>
           </div>
           <ul class="layers-list" id="layers-list"></ul>
