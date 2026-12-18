@@ -1,15 +1,15 @@
 {
   "v": 1,
   "source": "3-month-trip-calendar",
-  "updatedAt": "2026-12-08T10:46:57Z",
+  "updatedAt": "2026-12-18T22:04:31Z",
   "tripStops": [
     {
       "name": "New York",
       "dateRange": "7-9 Dec",
       "country": "United States",
       "countryCode": "US",
-      "lat": 40.713,
-      "lon": -73.9934,
+      "lat": 40.7143,
+      "lon": -74.006,
       "tz": "America/New_York"
     },
     {
