@@ -1,6 +1,6 @@
 ---
 trigger: glob
-globs: "styles.css, index.html, app.js, tests/*.mjs"
+globs: "**/weather/styles.css, **/weather/index.html, **/weather/app.js, **/weather/tests/*.mjs"
 description: "Maintain Live Weather's Field Notes design system, phone visual hierarchy, layout stability, and verification workflow."
 ---
 # Live Weather UI & Testing Rules
