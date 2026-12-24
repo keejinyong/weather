@@ -17,7 +17,7 @@ node tests/smoke.mjs
 `tests/smoke.mjs` requires local Chrome or Chromium (`CHROME_BIN`, `google-chrome`, or `chromium`).
 
 ## Hard Invariants
-- **Shared GitHub Pages origin with `city-flow-app`:** Both apps share Cache Storage and the 5 MB `localStorage` quota. In `sw.js`, delete only caches starting with `CACHE_PREFIX` (`live-weather-shell-`). Store cached forecasts in IndexedDB (capped to the newest 32 places), never in `localStorage`.
+- **Shared GitHub Pages origin with `city-flow-app` and `w-trek-guide`:** These apps share Cache Storage and the 5 MB `localStorage` quota on `keejinyong.github.io`. In `sw.js`, delete only caches starting with `CACHE_PREFIX` (`live-weather-shell-`). Store cached forecasts in IndexedDB (capped to the newest 32 places), never in `localStorage`.
 - **Service worker deploys:** Whenever changing shell files (`.html`, `.css`, `.js`, fonts, icons), update `SHELL_ASSETS` and increment `CACHE_NAME` in `sw.js`. Keep `trip-stops.json` network-first with a short timeout.
 - **Keyless, fast, and bounded network calls:** Keep Open-Meteo, NEA, and NWS requests keyless with explicit header + body timeouts (12 s). Keep Compare Cities as a single multi-coordinate Open-Meteo request that aborts cleanly when the modal closes. Keep Windy/Meteoblue/Windguru views lazy-loaded so startup and offline launches stay instant.
 - **Public repository privacy:** Never commit API keys, passkeys, or private traveller details (`trip-stops.json` stays plain public stop metadata).
