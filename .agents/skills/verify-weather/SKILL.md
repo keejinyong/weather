@@ -1,5 +1,5 @@
 ---
-name: verify
+name: verify-weather
 description: "Adversarially verify changes in weather by running JS syntax checks, unit tests, headless Chrome smoke.mjs, and offline/cache/timeout edge-case probes before shipping. Use before committing or opening a PR for functional changes, not for docs-only edits."
 ---
 # Verify `weather` End-to-End
