@@ -5,7 +5,7 @@ Standalone, keyless, shareable iOS Live Weather PWA hosted on GitHub Pages with 
 ## Architecture
 - **Entry & UI:** `index.html`, `styles.css` ("Field Notes" design system), `manifest.webmanifest`, `sw.js`.
 - **Core logic:** `weather-engine.js` (8-model Open-Meteo consensus, suffixed-key resolution, gust spread, Wind & Mountain 3-hour matrix, NEA/NWS station matching, Daily Summary text), `app.js` (UI rendering, IndexedDB cache, GPS/BigDataCloud lookup, 1-request Compare sheet, lazy Windy/Meteoblue/Windguru panels, share links).
-- **Data & vendor:** `trip-stops.json` (public stop names, coordinates, timezones, and date ranges synced from `kj-agy-skills`), `vendor/fonts/bricolage-grotesque.woff2`, `topo.svg`.
+- **Data & vendor:** `trip-stops.json` (public stop names, coordinates, and timezones, never travel dates, synced from `kj-agy-skills`), `vendor/fonts/bricolage-grotesque.woff2`, `topo.svg`.
 
 ## Required Verification Commands
 Run these after code edits (identical to `.github/workflows/ci.yml`):
